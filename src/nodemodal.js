@@ -536,7 +536,7 @@ function tabDialog(st, n, f, goScript) {
   };
   const onFont = () => { if (!box.isConnected) FONT_LISTENERS.delete(onFont); else pvUpdaters.forEach(fn => fn()); };
   FONT_LISTENERS.add(onFont); loadAllFonts();
-  const run = () => { cs.raw = raw.value; cs.rows = convertText(cs.raw, cast, cs.opts); renderRows(); };
+  const run = () => { cs.raw = raw.value; cs.rows = convertText(cs.raw, cast, Object.assign({}, cs.opts, { smart: cvSmartOn() })); renderRows(); };
   const runSoon = debounce(run, 350);
   raw.addEventListener('input', () => { cs.raw = raw.value; paintMirror(); runSoon(); });
   const loadText = text => { raw.value = text; paintMirror(); run(); };

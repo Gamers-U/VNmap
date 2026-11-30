@@ -1240,6 +1240,15 @@ td.editing{background:var(--accent-soft)}
 .te-who.narr{background:var(--surface3);color:var(--text2);font-weight:500}.te-who.unk{background:var(--c-orange)}
 .te-r.bad{background:color-mix(in srgb,var(--c-orange) 10%,transparent)}
 .te-setwho{flex:none;height:24px;font-size:12px}
+button.te-who{border:0;font-family:inherit;line-height:1.5;cursor:pointer}
+button.te-who:hover{filter:brightness(1.1)}.te-who.amb{outline:1.5px dashed color-mix(in srgb,var(--text) 55%,transparent);outline-offset:1px}
+.te-r.amb{background:color-mix(in srgb,var(--c-orange) 8%,transparent)}
+.te-dir{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:0 8px;border-radius:99px;font-size:11.5px;font-style:italic;background:var(--surface3);color:var(--text2);vertical-align:baseline}
+.te-join{flex:none;height:22px;font-size:11.5px;opacity:.7}.te-r:hover .te-join{opacity:1}
+.te-cvold{height:22px;font-size:11.5px;margin-left:8px}
+.te-opt-h{font-size:11.5px;font-weight:600;color:var(--text2);margin-top:2px}
+.te-opt.cv-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.cv-min{width:64px}
+.te-opt.cv-col{display:flex;flex-direction:column;gap:5px;align-items:stretch}
 .te-r.cmd{font:12.5px/1.5 var(--mono);color:var(--syn-kw);white-space:pre-wrap}
 .te-r.head{font-weight:600;color:var(--accent);border-bottom:1px solid var(--border);border-radius:0;margin-top:8px}
 .te-r.fork{display:flex;align-items:center;gap:7px;color:var(--c-orange);background:color-mix(in srgb,var(--c-orange) 12%,transparent)}

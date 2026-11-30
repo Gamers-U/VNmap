@@ -76,8 +76,9 @@ function prFromScript(n, f, scriptText) {
     if (!line.trim()) { push(''); continue; }
     let m;
     if ((m = line.match(/^\s*#\s*(.*)$/)) && m[1].trim() && !/^#/.test(m[1])) { push('## ' + m[1].trim()); continue; }   // комментарий # → заголовок сцены ## (при сборке он снова станет комментарием)
-    if (!/^\s/.test(line) && (m = line.match(/^(?:([A-Za-z_]\w*)\s+)?"((?:[^"\\]|\\.)*)"\s*$/))) {
-      const tag = m[1], text = unesc(m[2]);
+    if (!/^\s/.test(line) && (m = line.match(/^(?:([A-Za-z_]\w*)\s+)?"((?:[^"\\]|\\.)*)"\s*(?:#\s*(.*?)\s*)?$/)) && (m[1] || !/←/.test(m[3] || ''))) {
+      const tag = m[1], note = String(m[3] || '').replace(/\s*·?\s*←.*$/, '').trim();            // «# шёпотом» → ((шёпотом)) в рукописи: указание актёру не теряется при обратном разборе
+      const text = unesc(m[2]) + (note ? ' ((' + note.replace(/[()]/g, '') + '))' : '');
       if (!/^\s*(@|\/\/|#|%)/.test(text) && text.trim()) {
         if (!tag) { push(text); continue; }
         const c = byTag.get(tag);

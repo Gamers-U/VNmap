@@ -941,7 +941,7 @@ function openDocEditor(opts = {}) {
         pvBody.replaceChildren();
         if (!r) return;
         let b; try { b = prBuild(r.n, r.f); } catch (e) { pvBody.append(h('div', { class: 'empty small' }, String(e && e.message || e))); return; }
-        stat2.replaceChildren(...[t('te.pv.stat', b.lines, b.cmds), b.unknown ? h('span', { class: 'te-warn' }, ' · ' + t('te.pv.unk', b.unknown)) : null].filter(Boolean));
+        stat2.replaceChildren(...[t('te.pv.stat', b.lines, b.cmds), b.unknown ? h('span', { class: 'te-warn' }, ' · ' + t('te.pv.unk', b.unknown)) : null, ...cvStatNote(b, () => paintPv())].filter(Boolean));
         const marks = teForks(r.f.text);
         if (!b.rows.length && !marks.length) { pvBody.append(h('div', { class: 'empty small' }, t('de.pv.empty'))); return; }
         if (pvMode === 'code') { pvBody.append(h('pre', { class: 'te-code', html: highlightRenpy(b.code, new Set(P.characters.map(c => c.tag).filter(Boolean))) })); return; }
@@ -949,31 +949,33 @@ function openDocEditor(opts = {}) {
         const toLine = i => { if (!hh) return; let e = hh; for (let k = 0; k < i + 1 && e.nextElementSibling && !deIsHead(e.nextElementSibling); k++) e = e.nextElementSibling; jumpTo(e); };
         const items = b.rows.map(row => ({ line: row.line, row })).concat(marks.map(mk => ({ line: mk.line, mark: mk })));
         items.sort((x, y) => x.line - y.line);
-        const frag = [];
+        const frag = []; let prevSay = null;
         items.slice(0, PV_LIMIT).forEach(it => {
-          if (it.mark) { frag.push(h('div', { class: 'te-r fork', onclick: () => toLine(it.line) }, icon('fork', 14), h('b', t('te.pv.fork')), it.mark.note ? h('span', ' · ' + it.mark.note) : null)); return; }
+          if (it.mark) { prevSay = null; frag.push(h('div', { class: 'te-r fork', onclick: () => toLine(it.line) }, icon('fork', 14), h('b', t('te.pv.fork')), it.mark.note ? h('span', ' · ' + it.mark.note) : null)); return; }
           const row = it.row;
-          if (row.cmd !== undefined) { frag.push(h('div', { class: 'te-r ' + (row.head ? 'head' : 'cmd'), onclick: () => toLine(row.line) }, row.head ? row.cmd.replace(/^#\s*/, '') : row.cmd)); return; }
-          const c = row.sp && row.sp !== '?' ? charById(row.sp) : null;
-          const who = row.sp === '?' ? h('span', { class: 'te-who unk' }, '?') : c ? h('span', { class: 'te-who', style: { background: 'var(--c-' + c.color + ')' } }, c.name || c.tag) : h('span', { class: 'te-who narr' }, t('te.pv.narr'));
-          const runs = teRuns(row.text).map(x => { let el = h('span', x.t); if (x.hl) el = h('mark', { class: 'hl-' + x.hl }, el); if (x.b) el = h('b', el); if (x.i) el = h('i', el); return el; });
-          frag.push(h('div', { class: 'te-r say' + (row.sp === '?' ? ' bad' : ''), onclick: () => toLine(row.line) }, who, h('div', { class: 'te-r-t' }, ...runs),
-            row.sp === '?' ? h('button', { class: 'btn sm te-setwho', onclick: ev => { ev.stopPropagation(); pickChar(ev.currentTarget, prCast(r.n, r.f).map(x => x.id), ch => setWho(r, row, ch)); } }, t('te.pv.name')) : null));
+          if (row.cmd !== undefined) { prevSay = null; frag.push(h('div', { class: 'te-r ' + (row.head ? 'head' : 'cmd'), onclick: () => toLine(row.line) }, row.head ? row.cmd.replace(/^#\s*/, '') : row.cmd)); return; }
+          frag.push(cvPvRow(row, { cast: prCast(r.n, r.f).map(x => x.id), select: () => toLine(row.line), setWho: ch => setWho(r, row, ch), join: cvCanJoin(row, prevSay) ? (pr => () => joinRow(r, row, pr))(prevSay) : null }));
+          prevSay = row;
         });
         pvBody.append(...frag);
         if (items.length > PV_LIMIT) pvBody.append(h('div', { class: 'hint te-cut' }, t('te.pv.cut', PV_LIMIT)));
       };
-      /** Строка без говорящего → «Имя: реплика». */
+      /** Говорящий строки: умный разбор ставит ((@Имя)) в начало, прежний переписывает строку как «Имя: реплика». */
+      const lineEl = (r, line) => {
+        const hh = [...root.querySelectorAll(HEADS_BOUND)].find(x => x.dataset.f === r.f.id); if (!hh) return null;
+        let e = hh; for (let k = 0; k < line + 1 && e.nextElementSibling && !deIsHead(e.nextElementSibling); k++) e = e.nextElementSibling;
+        return !e || e === hh ? null : e;
+      };
       const setWho = (r, row, c) => {
-        const hh = [...root.querySelectorAll(HEADS_BOUND)].find(x => x.dataset.f === r.f.id); if (!hh) return;
-        let e = hh; for (let k = 0; k < row.line + 1 && e.nextElementSibling && !deIsHead(e.nextElementSibling); k++) e = e.nextElementSibling;
-        if (!e || e === hh) return;
+        const e = lineEl(r, row.line); if (!e) return;
         const same = prBuild(r.n, r.f).rows.filter(x => x.line === row.line).length;
-        let body = deBlockMd(e).trim();
-        const q = body.match(/^[«"“„]([^»"”“]+)[»"”]\s*[,.]?\s*$/u);
-        if (same === 1) { if (q) body = q[1]; else body = body.replace(/^[—–-]\s*/, ''); } else body = body.replace(/^[—–-]\s*/, '');
-        const rr = deLine(`${c.name || c.tag}: ${body}`);
+        const rr = deLine(cvFixWho(deBlockMd(e).trim(), row, c, same));
         e.innerHTML = rr.html || '<br>'; lightSync(); paintAll();
+      };
+      const joinRow = (r, row, prev) => {
+        const e = lineEl(r, row.line), nl = e ? cvJoinInLine(deBlockMd(e).trim(), prev.text) : null;
+        if (!nl) { toast(t('cv.join.fail')); return; }
+        e.innerHTML = deLine(nl).html || '<br>'; lightSync(); paintAll();
       };
 
       /* ---------- низ: подсчёты ---------- */
@@ -1154,10 +1156,12 @@ function openDocEditor(opts = {}) {
       const hlBtn = h('button', { class: 'btn icon sm te-b te-hlbtn', id: 'de-b-hl', 'data-tip': t('te.tb.hl'), onmousedown: ev => ev.preventDefault(), onclick: () => applyHl(S.teHl) }, icon('palette', 16), hlBar);
       const hlMenuBtn = h('button', { class: 'btn icon sm te-b te-hlm', id: 'de-b-hlm', 'data-tip': t('te.tb.hlm'), onmousedown: ev => ev.preventDefault(), onclick: ev => hlPop(ev.currentTarget) }, icon('chevD', 12));
       paintHlBtn();
-      const optsPop = b => {
-        const o = S.prose = Object.assign({}, PR_DEFAULTS, S.prose || {});
-        const sw = (k, label) => h('div', { class: 'te-opt' }, switchEl(o[k], v => { o[k] = v; saveSettings(); paintPv(); }, label));
-        popover(b, h('div', { class: 'te-opts-box' }, sw('alternate', t('pr.opt.alt')), sw('split', t('pr.opt.split')), sw('keepAttr', t('pr.opt.attr'))), { cls: 'pick-pop' });
+      const optsPop = b => popover(b, cvOptsBox(() => paintPv()), { cls: 'pick-pop' });
+      const insertDir = () => {
+        root.focus({ preventScroll: true });
+        const sel = window.getSelection(), txt = sel && !sel.isCollapsed ? sel.toString() : '';
+        document.execCommand('insertText', false, '((' + txt + '))');
+        if (!txt && sel && sel.modify) { sel.modify('move', 'backward', 'character'); sel.modify('move', 'backward', 'character'); }
       };
       const exec = (cmd) => { root.focus({ preventScroll: true }); document.execCommand(cmd); };
       tb.append(
@@ -1170,6 +1174,7 @@ function openDocEditor(opts = {}) {
         h('span', { class: 'te-sep' }),
         h('button', { class: 'btn sm te-b te-b-fork', id: 'de-b-fork', 'data-tip': t('te.tb.fork.tip'), onmousedown: ev => ev.preventDefault(), onclick: () => insertBlock('fork', '') }, icon('fork', 15), t('de.tb.fork')),
         h('button', { class: 'btn sm te-b', id: 'de-b-note', 'data-tip': t('te.tb.note.tip'), onmousedown: ev => ev.preventDefault(), onclick: () => insertBlock('note', '') }, icon('sticker', 15), t('de.tb.note')),
+        h('button', { class: 'btn sm te-b', id: 'de-b-dir', 'data-tip': t('te.tb.dir.tip'), onmousedown: ev => ev.preventDefault(), onclick: insertDir }, icon('mic', 15), t('te.tb.dir')),
         h('button', { class: 'btn sm te-b', id: 'de-b-chap', 'data-tip': t('de.tb.chap.tip'), onmousedown: ev => ev.preventDefault(), onclick: () => setKind('h1') }, icon('flag', 15), t('de.tb.chap')),
         h('div', { class: 'grow' }),
         colBtn,

@@ -85,32 +85,53 @@ function convertText(raw, castChars, opts = {}) {
   const chars = castChars && castChars.length ? castChars : P.characters;
   const findCast = nameMatcher(chars), findAll = chars === P.characters ? findCast : nameMatcher(P.characters);
   const find = text => findCast(text) || findAll(text);
-  const srcLines = String(raw || '').replace(/\r/g, '').split('\n');
+  const hitsCast = cvNames(chars), hitsAll = chars === P.characters ? hitsCast : cvNames(P.characters);
+  const names = text => { const h = hitsCast(text); return h.length ? h : hitsAll(text); };
+  const pre = cvPre(raw, find), dirs = pre.dirs;                 // указания ((…)) и ((@Имя)) вынуты из текста
+  const srcLines = pre.text.split('\n');
   const lines = [], lineNo = [];
   srcLines.forEach((l, i) => { const x = l.trim(); if (x) { lines.push(x); lineNo.push(i); } });
-  const rows = [], hist = []; let cur = 0;
-  const push = (sp, text) => {
-    text = cleanText(text); if (!text) return;
+  const rows = [], hist = [], st = {}; let cur = 0, pend = [];
+  const push = (sp, text, amb) => {
+    text = cleanText(text);
     if (opts.md) text = prMd(text);
-    if (opts.split) splitSentences(text).forEach(part => rows.push({ sp, text: part, line: cur }));
-    else rows.push({ sp, text: text.replace(/\u2060/g, ''), line: cur });
+    if (sp && pre.forced.has(cur)) { sp = pre.forced.get(cur); amb = 'manual'; }
+    const parts = text ? (opts.split ? splitSentences(text) : [text.replace(/\u2060/g, '')]) : [];
+    if (!parts.length) parts.push(text);
+    parts.forEach(part => {
+      const got = cvTakeMarks(part, dirs); part = cleanText(got.text);
+      if (!part) {                                                 // от строки остались одни указания: прикрепляем к предыдущей реплике этой же строки, иначе к следующей
+        const last = rows[rows.length - 1];
+        if (got.dirs.length && last && last.line === cur && last.cmd === undefined && last.sp) last.dir = [last.dir, ...got.dirs].filter(Boolean).join('; ');
+        else pend.push(...got.dirs);
+        return;
+      }
+      const d = got.dirs.slice(); if (sp) { d.unshift(...pend); pend = []; }
+      const row = { sp, text: part, line: cur };
+      if (d.length) row.dir = d.join('; ');
+      if (amb && sp) row.amb = amb;
+      rows.push(row);
+    });
     if (sp && sp !== '?' && hist[0] !== sp) { hist.unshift(sp); hist.length = Math.min(hist.length, 2); }
   };
-  const guess = () => {
-    if (!opts.alternate) return '?';
-    if (hist.length >= 2) return hist[1];
-    if (hist.length === 1 && chars.length === 2) return chars.find(c => c.id !== hist[0]).id;
-    return '?';
+  const guessRow = () => {
+    if (!opts.alternate) return { sp: '?', amb: 'none' };
+    if (hist.length >= 2) return { sp: hist[1], amb: 'alt' };
+    if (hist.length === 1 && chars.length === 2) return { sp: chars.find(c => c.id !== hist[0]).id, amb: 'alt' };
+    return { sp: '?', amb: 'none' };
   };
+  const guess = () => guessRow().sp;
   const isAttr = seg => {
     if (/^\p{Ll}/u.test(seg)) return true;
     if (SPEECH_VERB.test(seg)) return true;
     const words = seg.split(/\s+/);
     return words.length <= 7 && !/[?!]$/.test(seg) && !!find(words[0]) && words.length > 1;
   };
+  const E = { opts, names, push, guess: guessRow, st, chars };
   const dashRe = /^[—–-]\s*/, splitRe = /\s[—–-]\s+/;
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li]; let m; cur = lineNo[li];
+    if (pre.lead.has(cur)) pend.push(...pre.lead.get(cur));
     if (opts.cmds) {
       if (/^\/\//.test(line) || /^%\s/.test(line)) continue;                       // заметка автору и «Название» документа: в сценарий не попадают
       if (/^@/.test(line)) { rows.push({ cmd: line.replace(/^@ ?/, ''), line: cur }); continue; }   // команда Ren'Py как есть
@@ -118,8 +139,9 @@ function convertText(raw, castChars, opts = {}) {
     }
     if (opts.detect && (m = line.match(/^([\p{L}][\p{L}\s.'-]{0,30}?):\s+(.+)$/u))) {
       const c = find(m[1]);
-      if (c) { push(c.id, m[2]); continue; }
+      if (c && !(opts.smart && /(?:^|\s)\p{Ll}{3,}/u.test(m[1]))) { push(c.id, m[2]); continue; }   // «Грета спросила: — …» — это не «Имя: реплика»
     }
+    if (opts.smart) { cvPara(line, E); continue; }
     if (dashRe.test(line)) {
       const segs = line.replace(dashRe, '').split(splitRe);
       const pieces = []; let speaker = null, expectAttr = true;
@@ -136,7 +158,8 @@ function convertText(raw, castChars, opts = {}) {
           expectAttr = false;
         } else { pieces.push({ k: 's', text: seg }); expectAttr = true; }
       }
-      const sp = speaker || (opts.detect ? guess() : '?');
+      const gr = speaker || !opts.detect ? null : guessRow();
+      const sp = speaker || (opts.detect ? gr.sp : '?');
       const merged = [];
       for (const p of pieces) {
         const prev = merged[merged.length - 1];
@@ -146,13 +169,14 @@ function convertText(raw, castChars, opts = {}) {
           prev.text += ' ' + p.text;
         } else merged.push({ ...p });
       }
-      for (const p of merged) push(p.k === 's' ? sp : '', p.k === 's' ? p.text.replace(/[,;:]$/, '.') : p.text);
+      for (const p of merged) push(p.k === 's' ? sp : '', p.k === 's' ? p.text.replace(/[,;:]((?:\uE000[\uE100-\uEFFF])*)$/, '.$1') : p.text, p.k === 's' && gr ? gr.amb : '');
       continue;
     }
     if ((m = line.match(/^[«"“„]([^»"”“]+)[»"”](?:\s*[,.]?\s*[—–-]\s*(.+))?\s*$/u))) {
       let sp = null;
       if (m[2] && opts.detect) { const c = find(m[2]); if (c) sp = c.id; }
-      push(sp || (opts.detect ? guess() : '?'), m[1].replace(/[,;:]\s*$/, '.'));
+      const gq = sp || !opts.detect ? null : guessRow();
+      push(sp || (opts.detect ? gq.sp : '?'), m[1].replace(/[,;:]((?:\uE000[\uE100-\uEFFF])*)\s*$/, '.$1'), gq ? gq.amb : '');
       continue;
     }
     push('', line);
@@ -163,11 +187,12 @@ function rpyEsc(x) { return String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"'
 function rowsToRenpy(rows) {
   return rows.map(r => {
     if (r.cmd !== undefined) return r.cmd;
-    if (r.sp === '' || r.sp == null) return `"${rpyText(r.text)}"`;
-    if (r.sp === '?') return `"${rpyText(r.text)}"  # ← ${t('conv.unknown.c')}`;
+    const note = r.dir ? String(r.dir).replace(/\s*[\r\n]+\s*/g, ' ') : '';        // указание актёру → комментарий в конце строки: лист озвучки берёт его оттуда
+    if (r.sp === '' || r.sp == null) return `"${rpyText(r.text)}"` + (note ? `  # ${note}` : '');
+    if (r.sp === '?') return `"${rpyText(r.text)}"  # ${note ? note + ' · ' : ''}← ${t('conv.unknown.c')}`;
     const c = charById(r.sp);
     const tag = c ? (c.tag || slug(c.name)) : 'who';
-    return `${tag} "${rpyText(r.text)}"`;
+    return `${tag} "${rpyText(r.text)}"` + (note ? `  # ${note}` : '');
   }).join('\n');
 }
 

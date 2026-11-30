@@ -447,6 +447,8 @@ function normalize(p) {
     c.name = ccSlug(c.name); c.text = c.text.slice(0, 400000); c.on = c.on !== false;
     c.note = String(c.note || '').slice(0, 300); c.at = Number(c.at) || 0;
   }
+  /* конвертер: P.conv = { smart } — умный разбор прозы (convcore.js). Проект с готовыми рукописями без записи остаётся на прежнем разборе, чтобы реплики не поменялись сами */
+  p.conv = p.conv && typeof p.conv === 'object' ? { smart: p.conv.smart === true } : { smart: !(p.nodes || []).some(n => n && Array.isArray(n.files) && n.files.some(f => f && String(f.text || '').trim())) };
   p.acl = p.acl && typeof p.acl === 'object' && p.acl.on ? (p.acl.corp ? { on: true, corp: true } : { on: true }) : {};
   return p;
 }

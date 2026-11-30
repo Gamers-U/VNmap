@@ -149,17 +149,18 @@ const RE_TERM = /^[.!?…]+/, RE_CLOSE = /^[»”’"')\]]/;
 function mayStartSentence(ch) { return !!ch && /[\p{Lu}«“„"'(\[‘0-9]/u.test(ch); }
 /** Точка не заканчивает предложение: сокращение, инициалы, нумерация. */
 function isAbbrevDot(before) {
+  const extra = typeof cvSplitCfg === 'function' ? cvSplitCfg().abbr : null;
   const plain = stripTags(before).replace(/⁠/g, '');
   if (/^\s*\d+$/.test(plain)) return true;                       // «1. Привет»
   if (/(^|[^\p{L}])\p{Lu}$/u.test(plain)) return true;           // инициалы: «А. С. Пушкин»
   const dd = /(^|[^\p{L}])\p{L}\.(\p{L})$/u.exec(plain);         // т.е., т.к., т.н., т.д.
   if (dd) return 'екно'.includes(dd[2].toLowerCase());
   const w = /(\p{L}+)$/u.exec(plain);
-  return !!(w && SPLIT_ABBR.has(w[1].toLowerCase()));
+  return !!(w && (SPLIT_ABBR.has(w[1].toLowerCase()) || (extra && extra.has(w[1].toLowerCase()))));
 }
 /** Режет текст на предложения. Теги оформления не рвутся: на границе закрываются и открываются заново. */
 function splitSentences(text) {
-  const s = String(text || '');
+  const s = String(text || ''), cfg = typeof cvSplitCfg === 'function' ? cvSplitCfg() : { min: 0, ellipsis: true };
   const cuts = []; // позиции, где предложение заканчивается (до пробелов)
   const tagAt = i => { const re = new RegExp(TAG_RE_SRC, 'y'); re.lastIndex = i; const m = re.exec(s); return m ? m[0].length : 0; };
   let i = 0, depth = 0;                                            // depth: открытые «ёлочки» и “лапки”: внутри цитаты не режем
@@ -172,6 +173,7 @@ function splitSentences(text) {
     let j = i + run.length, prot = false;
     for (;;) {                                                     // закрывающие кавычки, скобки, теги, метка «не делить»
       if (s[j] === NOSPLIT) { prot = true; j++; continue; }
+      if (s[j] === '\uE000') { j += 2; continue; }                // метка указания актёру (convcore.js)
       if (RE_CLOSE.test(s[j] || '')) { quoteDepth(s[j]); j++; continue; }
       if (s[j] === '{') { const l = tagAt(j); if (l) { j += l; continue; } }
       break;
@@ -183,6 +185,7 @@ function splitSentences(text) {
     const next = s[k];
     if (!mayStartSentence(next)) { i = j; continue; }
     if (run === '.' && isAbbrevDot(s.slice(0, i))) { i = j; continue; }
+    if (!cfg.ellipsis && /^(?:…|\.{2,})$/.test(run)) { i = j; continue; }   // многоточие не кончает реплику: «Я… я не знаю»
     cuts.push({ end: j, next: k });
     i = k;
   }
@@ -200,6 +203,12 @@ function splitSentences(text) {
     const post = stack.slice().reverse().map(x => '{/' + x.name + '}').join('');
     const out = (pre + part + post).replace(/⁠/g, '').trim();
     if (stripTags(out).trim()) res.push(out);
+  }
+  if (cfg.min > 1 && res.length > 1) {                              // совсем короткие предложения («Да.») прирастают к соседним
+    const words = x => (stripTags(x).match(/[\p{L}\p{N}]+/gu) || []).length, out = [];
+    for (const part of res) { if (out.length && words(out[out.length - 1]) < cfg.min) out[out.length - 1] += ' ' + part; else out.push(part); }
+    if (out.length > 1 && words(out[out.length - 1]) < cfg.min) { const last = out.pop(); out[out.length - 1] += ' ' + last; }
+    return out;
   }
   return res.length ? res : [String(s).replace(/⁠/g, '').trim()].filter(Boolean);
 }

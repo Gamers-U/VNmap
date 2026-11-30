@@ -27,7 +27,7 @@ const prHlColor = c => PR_HL.includes(c) ? c : 'yellow';
 const prStripHl = s => String(s).replace(/\{\/?hl(?:=[a-z]+)?\}/g, '');
 const PR_DEFAULTS = { detect: true, alternate: true, keepAttr: false, split: false };
 /** Параметры конвертации: общие настройки автора + правила рукописи (команды, заметки, разметка). */
-function prOpts() { return Object.assign({}, PR_DEFAULTS, (typeof S === 'object' && S.prose) || {}, { cmds: true, md: true }); }
+function prOpts() { return Object.assign({}, PR_DEFAULTS, (typeof S === 'object' && S.prose) || {}, { cmds: true, md: true, smart: cvSmartOn() }); }
 /** **жирный** и *курсив* → теги Ren'Py. Звёздочки внутри слов и умножение («2 * 3») не трогаем. */
 function prMd(text) {
   return String(text)
@@ -39,7 +39,7 @@ function prMd(text) {
 function prWords(text) {
   let n = 0;
   for (const raw of String(text || '').split('\n')) {
-    const l = raw.trim();
+    const l = (/^\s*(?:\/\/|@|#|%\s)/.test(raw) ? raw : cvStripDirs(raw)).trim();      // указания ((…)) игрок не читает
     if (!l || /^(\/\/|@|#|%\s)/.test(l)) continue;
     const m = l.replace(PR_HL_RE, '$2').replace(/\{\/?[a-z]+(?:=[^{}]*)?\}/gi, '').replace(/[*_]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu);
     n += m ? m.length : 0;
@@ -59,7 +59,7 @@ function prBuild(n, f, text) {
   const rows = convertText(src, prCast(n, f), prOpts());
   const say = rows.filter(r => r.cmd === undefined);
   const clean = rows.map(r => r.text === undefined ? r : Object.assign({}, r, { text: prStripHl(r.text) }));
-  return { rows, code: rowsToRenpy(clean), unknown: say.filter(r => r.sp === '?').length, lines: say.length, cmds: rows.length - say.length, words: prWords(src) };
+  return { rows, code: rowsToRenpy(clean), unknown: say.filter(r => r.sp === '?').length, amb: say.filter(r => r.sp !== '?' && r.amb && r.amb !== 'manual').length, lines: say.length, cmds: rows.length - say.length, words: prWords(src) };
 }
 /** Сценарий главы создан из текста и с тех пор не менялся? */
 const prScriptIsOurs = f => !f.script.trim() || (!!f.textOut && prHash(f.script) === f.textOut);

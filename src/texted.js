@@ -28,6 +28,7 @@ Object.assign(D, {
   'te.tb.quote': ['Кавычки «ёлочки»', 'Quotation marks'],
   'te.tb.who': ['Говорящий', 'Speaker'], 'te.tb.cmd': ['Команда', 'Command'],
   'te.tb.fork': ['Развилка', 'Fork'], 'te.tb.fork.tip': ['Интерактивная пометка: покажет ветки этого блока и откроет их главы', 'Interactive mark: shows this block’s branches and opens their chapters'],
+  'te.tb.dir': ['Актёру', 'Actor'], 'te.tb.dir.tip': ['Указание актёру ((шёпотом)): игроку не показывается, в слова не считается, попадёт в лист озвучки', 'Actor direction ((whispering)): not shown to the player, not counted, goes to the voice sheet'],
   'te.tb.note': ['Заметка', 'Note'], 'te.tb.note.tip': ['Строка для автора: в сценарий и подсчёт слов не попадает', 'A line for you: not in the script and not counted'],
   'te.tb.hl': ['Выделить цветом (Ctrl+Shift+H)', 'Highlight (Ctrl+Shift+H)'], 'te.tb.hlm': ['Цвет выделения', 'Highlight colour'],
   'te.hl.off': ['Снять выделение', 'Remove highlight'], 'te.hl.next': ['Найти следующее выделение', 'Find next highlight'],
@@ -424,6 +425,7 @@ function openChapterEditor(opts = {}) {
         h('span', { class: 'te-sep' }),
         h('button', { class: 'btn sm te-b te-b-fork', id: 'te-b-fork', 'data-tip': t('te.tb.fork.tip'), onclick: () => insertSnippet(ta, '// развилка: \u0001') }, icon('fork', 15), t('te.tb.fork')),
         h('button', { class: 'btn sm te-b', id: 'te-b-note', 'data-tip': t('te.tb.note.tip'), onclick: () => insertSnippet(ta, '// \u0001') }, icon('sticker', 15), t('te.tb.note')),
+        h('button', { class: 'btn sm te-b', id: 'te-b-dir', 'data-tip': t('te.tb.dir.tip'), onclick: () => wrapSel('((', '))') }, icon('mic', 15), t('te.tb.dir')),
         h('button', { class: 'btn sm te-b', id: 'te-b-head', 'data-tip': t('te.tb.head.tip'), onclick: () => insertSnippet(ta, '## \u0001') }, icon('hash', 15), t('te.tb.head')),
         h('span', { class: 'te-sep' }),
         hlBtn, hlMenuBtn,
@@ -431,11 +433,7 @@ function openChapterEditor(opts = {}) {
         h('button', { class: 'btn icon sm', id: 'te-opts', 'data-tip': t('te.opts'), onclick: ev => optsPop(ev.currentTarget) }, icon('sliders', 16)),
         h('button', { class: 'btn icon sm', id: 'te-focus', 'data-tip': t('te.focus'), onclick: ev => { const on2 = m.card.classList.toggle('te-focus'); ev.currentTarget.dataset.tip = on2 ? t('te.focus.off') : t('te.focus'); ev.currentTarget.classList.toggle('on', on2); } }, icon('fit', 16)));
 
-      const optsPop = b => {
-        const o = S.prose = Object.assign({}, PR_DEFAULTS, S.prose || {});
-        const sw = (k, label) => h('div', { class: 'te-opt' }, switchEl(o[k], v => { o[k] = v; saveSettings(); paintPv(true); }, label));
-        popover(b, h('div', { class: 'te-opts-box' }, sw('alternate', t('pr.opt.alt')), sw('split', t('pr.opt.split')), sw('keepAttr', t('pr.opt.attr'))), { cls: 'pick-pop' });
-      };
+      const optsPop = b => popover(b, cvOptsBox(() => paintPv(true)), { cls: 'pick-pop' });
 
       /* --- карточка развилки --- */
       const onCaret = () => {
@@ -489,7 +487,7 @@ function openChapterEditor(opts = {}) {
         if (!r) return;
         const text = ta.value;
         let b; try { b = prBuild(r.n, r.f, text); } catch (e) { pvBody.append(h('div', { class: 'empty small' }, String(e && e.message || e))); return; }
-        stat2.replaceChildren(...[t('te.pv.stat', b.lines, b.cmds), b.unknown ? h('span', { class: 'te-warn' }, ' · ' + t('te.pv.unk', b.unknown)) : null].filter(Boolean));
+        stat2.replaceChildren(...[t('te.pv.stat', b.lines, b.cmds), b.unknown ? h('span', { class: 'te-warn' }, ' · ' + t('te.pv.unk', b.unknown)) : null, ...cvStatNote(b, () => paintPv(true))].filter(Boolean));
         const marks = teForks(text);
         if (!b.rows.length && !marks.length) { pvBody.append(h('div', { class: 'empty small' }, t('te.pv.empty'))); return; }
         if (pvMode === 'code') {
@@ -499,38 +497,38 @@ function openChapterEditor(opts = {}) {
         }
         const items = b.rows.map(row => ({ line: row.line, row })).concat(marks.map(mk => ({ line: mk.line, mark: mk })));
         items.sort((x, y) => x.line - y.line);
-        const frag = [];
+        const frag = []; let prevSay = null;
         items.slice(0, PV_LIMIT).forEach(it => {
           if (it.mark) {
+            prevSay = null;
             frag.push(h('div', { class: 'te-r fork', onclick: () => selectLine(it.line) }, icon('fork', 14), h('b', t('te.pv.fork')), it.mark.note ? h('span', ' · ' + it.mark.note) : null));
             return;
           }
           const row = it.row;
           if (row.cmd !== undefined) {
+            prevSay = null;
             frag.push(h('div', { class: 'te-r ' + (row.head ? 'head' : 'cmd'), onclick: () => selectLine(row.line) }, row.head ? row.cmd.replace(/^#\s*/, '') : row.cmd));
             return;
           }
-          const c = row.sp && row.sp !== '?' ? charById(row.sp) : null;
-          const who = row.sp === '?' ? h('span', { class: 'te-who unk' }, '?') : c ? h('span', { class: 'te-who', style: { background: 'var(--c-' + c.color + ')' } }, c.name || c.tag) : h('span', { class: 'te-who narr' }, t('te.pv.narr'));
-          const runs = teRuns(row.text).map(x => { let el = h('span', x.t); if (x.hl) el = h('mark', { class: 'hl-' + x.hl }, el); if (x.b) el = h('b', el); if (x.i) el = h('i', el); return el; });
-          frag.push(h('div', { class: 'te-r say' + (row.sp === '?' ? ' bad' : ''), onclick: () => selectLine(row.line) }, who, h('div', { class: 'te-r-t' }, ...runs),
-            row.sp === '?' ? h('button', { class: 'btn sm te-setwho', onclick: ev => { ev.stopPropagation(); pickChar(ev.currentTarget, prCast(r.n, r.f).map(x => x.id), ch => setWho(row, ch)); } }, t('te.pv.name')) : null));
+          frag.push(cvPvRow(row, { cast: prCast(r.n, r.f).map(x => x.id), select: () => selectLine(row.line), setWho: ch => setWho(row, ch), join: cvCanJoin(row, prevSay) ? (pr => () => joinRow(row, pr))(prevSay) : null }));
+          prevSay = row;
         });
         pvBody.append(...frag);
         if (items.length > PV_LIMIT) pvBody.append(h('div', { class: 'hint te-cut' }, t('te.pv.cut', PV_LIMIT)));
       };
       const stat2 = h('div', { class: 'te-pvs' });
-      /** Строка без говорящего → «Имя: реплика» (если из строки вышла одна реплика, остальные строки не трогаем). */
+      /** Говорящий строки: умный разбор ставит ((@Имя)) в начало, прежний переписывает строку как «Имя: реплика» (если из строки вышла одна реплика, остальные строки не трогаем). */
+      const setLine = (i, txt) => { const [a, e] = lineRange(i); ta.focus(); ta.setSelectionRange(a, e); typeText(txt); };
       const setWho = (row, c) => {
-        const lines = ta.value.split('\n'), src = lines[row.line]; if (src == null) return;
+        const src = ta.value.split('\n')[row.line]; if (src == null) return;
         const r = cur(); const same = r ? prBuild(r.n, r.f, ta.value).rows.filter(x => x.line === row.line).length : 1;
-        let body = src.trim();
-        const q = body.match(/^[«"“„]([^»"”“]+)[»"”]\s*[,.]?\s*$/u);
-        if (same === 1) { if (q) body = q[1]; else body = body.replace(/^[—–-]\s*/, ''); }
-        else body = body.replace(/^[—–-]\s*/, '');
-        lines[row.line] = `${c.name || c.tag}: ${body}`;
-        const [a, e] = lineRange(row.line);
-        ta.focus(); ta.setSelectionRange(a, e); typeText(lines[row.line]);
+        setLine(row.line, cvFixWho(src, row, c, same));
+      };
+      /** Склеить предложения: после конца предыдущей реплики в рукопись ставится метка «здесь не делить». */
+      const joinRow = (row, prev) => {
+        const src = ta.value.split('\n')[row.line], nl = src == null ? null : cvJoinInLine(src, prev.text);
+        if (!nl) { toast(t('cv.join.fail')); return; }
+        setLine(row.line, nl);
       };
 
       /* --- низ окна --- */

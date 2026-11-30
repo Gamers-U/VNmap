@@ -10,7 +10,7 @@ const PAL_STOP = new Set(('хочу хочется хотел хотела хо�
 
 /** Слова-синонимы по id команды из «Инструментов». Русские и английские вместе. */
 const PAL_INTENT = {
-  texted: 'писать пишу написать главу текст проза рукопись редактор как в ворде документ абзац сцена write prose manuscript editor chapter text',
+  texted: 'писать пишу написать главу текст проза рукопись редактор как в ворде документ абзац сцена write prose manuscript editor chapter text умный разбор диалогов конвертер текста улучшенный разбор прозы слова автора кавычки прямая речь запинки многоточие неясный говорящий подсветка кто говорит быстрая смена говорящего склеить предложения правила деления на предложения указание актёру указания актёру скобки двойные скобки как читать реплику шёпотом ремарка для озвучки smart dialogue parsing converter author words quotes unclear speaker actor direction actor note whisper sentence splitting join sentences',
   docimport: 'импорт загрузить вставить гугл докс ворд docx документ рукопись разбить на главы import google docs word split chapters',
   digest: 'вычитка корректор выжимка выгрузить текст сценария для редактора печать распечатать ворд пдф proofread corrector print export script text',
   replicas: 'реплики диалоги таблица реплик кто что говорит найти фразу исправить опечатку csv excel xlsx lines dialogues table speaker',
