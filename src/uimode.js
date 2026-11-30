@@ -81,7 +81,7 @@ const UI_STRIP = [
   { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'hotspots', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'voicefresh', 'litan', 'translate'] },
   { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'recipes', 'gui'] },
   { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide', 'weight'] },
-  { id: 'play', ic: 'play', items: ['player', 'autorun', 'tprof', 'htmlgame', 'renpy', 'ctrlcheck'] },
+  { id: 'play', ic: 'play', items: ['player', 'autorun', 'tprof', 'rndtest', 'htmlgame', 'renpy', 'ctrlcheck'] },
   { id: 'team', ic: 'users', items: ['team', 'tasks', 'whodid', 'review'] },
 ];
 /** В каком разделе пункт «дома» ('' если ни в каком). Пункт, которого нет в видимом разделе, лежит в меню «Инструменты»: функции не пропадают, а переезжают. */
@@ -170,7 +170,7 @@ function uiStrip() {
 const UI_LVL = {
   layout: ['s'], mappdf: ['s'], notes: ['s'], texted: ['s'], docimport: ['s'], digest: ['s'], checks: ['s'], missingfiles: ['s'], htmlgame: ['s'], renpy: ['s'], player: ['s'], stats: ['s'],
   bible: ['p', 'text'], chron: ['p', 'text'], hotspots: ['p', 'text'], replicas: ['p', 'text'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], voicefresh: ['p', 'text'], litan: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
-  varstates: ['p', 'analysis'], branchstats: ['p', 'analysis'], autorun: ['p', 'analysis'], tprof: ['p', 'analysis'], testlog: ['p', 'analysis'],
+  varstates: ['p', 'analysis'], branchstats: ['p', 'analysis'], autorun: ['p', 'analysis'], tprof: ['p', 'analysis'], rndtest: ['p', 'analysis'], testlog: ['p', 'analysis'],
   whoami: ['p', 'team'], tasks: ['p', 'team'], whodid: ['p', 'team'], notify: ['x'], review: ['p', 'team'], team: ['p', 'team'], translate: ['p', 'translate'], collab: ['x'], gui: ['s'],
   ghopen: ['x'], snapshots: ['s'],
   'bar.theme': ['x'], 'bar.lang': ['x'], 'bar.layers': ['p'],

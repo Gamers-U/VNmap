@@ -468,7 +468,7 @@ function plParseShow(kw, rest0) {
   return { k: kw, words, tag, at, trans, expr: expr != null };
 }
 function plStmtFrom(head, L, ctx) {
-  if (head[0] === '$') return { k: 'py', code: head.slice(1).trim(), line: L.no };
+  if (head[0] === '$') return { k: 'py', code: head.slice(1).trim(), line: L.no, file: L.file };
   const m = /^([A-Za-z_]\w*)\b\s*(.*)$/.exec(head);
   const kw = m ? m[1] : '', rest = m ? m[2] : '';
   switch (kw) {
@@ -500,7 +500,7 @@ function plStmtFrom(head, L, ctx) {
     case 'python': return { k: 'nop' };
   }
   const say = plParseSay(head);
-  if (say) return { k: 'say', who: say.who, text: say.text, line: L.no };
+  if (say) return { k: 'say', who: say.who, text: say.text, line: L.no, file: L.file };
   return { k: 'unknown', text: head, line: L.no };
 }
 function plParseSafe(src, ctx, L) {
@@ -592,7 +592,7 @@ function plBlock(lines, pos, indent, ctx, prog, topLevel, mode) {
     if (L.colon && (kw === 'if' || kw === 'while')) {
       const ci = child(); body = ci < 0 ? [] : plBlock(lines, pos, ci, ctx, prog, false);
       const cond = plParseSafe(rest, ctx, L);
-      if (kw === 'while') out.push({ k: 'while', cond, body }); else out.push({ k: 'if', branches: [{ cond, body }], other: null });
+      if (kw === 'while') out.push({ k: 'while', cond, body, line: L.no, file: L.file }); else out.push({ k: 'if', branches: [{ cond, body }], other: null, line: L.no, file: L.file });
       continue;
     }
     if (L.colon && (kw === 'elif' || kw === 'else')) {
@@ -616,10 +616,10 @@ function plPyBlock(lines, pos, L, ctx) {
     const l = lines[pos.i++];
     try { stmts.push(plParseStmt(l.head + (l.colon ? ':' : ''))); } catch (e) { ctx.warn('строка ' + l.no + ': ' + (e.message || e)); }
   }
-  return { k: 'pyblock', stmts };
+  return { k: 'pyblock', stmts, line: L.no, file: L.file };
 }
 function plParseMenu(lines, pos, L, ctx, prog) {
-  const menu = { k: 'menu', prompt: null, items: [] };
+  const menu = { k: 'menu', prompt: null, items: [], line: L.no, file: L.file };
   const ci = pos.i < lines.length && lines[pos.i].ind > L.ind ? lines[pos.i].ind : -1;
   if (ci < 0) return menu;
   while (pos.i < lines.length) {
@@ -656,7 +656,7 @@ function plInterp(text, G) {
       if (d) { out += c; i++; continue; }
       const inner = s.slice(i + 1, j - 1).replace(/![a-z]+$/i, '').trim();
       let v;
-      try { v = plStr(plEval(plParseExpr(inner), G)); } catch (e) { G.warn('в тексте «[' + inner + ']»: ' + (e.message || e)); v = '[' + inner + ']'; }
+      try { v = plStr(plEval(plParseExpr(inner), G)); } catch (e) { if (e instanceof PlRndFork) throw e; G.warn('в тексте «[' + inner + ']»: ' + (e.message || e)); v = '[' + inner + ']'; }
       out += v; i = j; continue;
     }
     out += c; i++;
@@ -706,6 +706,80 @@ const plPlain = segs => segs.map(x => x.br ? ' ' : x.t).join('');
 const PL_HUES = ['#3b4a6b', '#4a3b6b', '#3b6b5a', '#6b4a3b', '#5a3b4a', '#3b5a6b', '#55603b', '#6b3b3b'];
 const PL_POS = { left: 22, center: 50, right: 78, truecenter: 50, leftish: 30, rightish: 70, offscreenleft: -20, offscreenright: 120, topleft: 22, topright: 78 };
 
+/* ---------- случайные числа: renpy.random.* и модуль random ---------- */
+class PlRndFork { constructor(site) { this.site = site; } }   // не Error: без трассы стека, летит сквозь движок к тесту случайных событий
+const PL_SHUF_MAX = 5, PL_PERM_MAX = 720;                      // перестановки до 5 элементов перебираются полностью, дальше — выбираются выборочно
+function plFact(n) { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }
+function plMulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** Номер → перестановка из take элементов из len (факториальная система счисления). */
+function plPerm(len, idx, take) {
+  const pool = Array.from({ length: len }, (_, i) => i), out = [], mult = [];
+  let m = 1; for (let i = take - 1; i >= 0; i--) { mult[i] = m; m *= len - i; }
+  let rest = idx;
+  for (let i = 0; i < take; i++) { const d = Math.floor(rest / mult[i]); rest -= d * mult[i]; out.push(pool.splice(d, 1)[0]); }
+  return out;
+}
+function plSeqOf(v, who) {
+  if (Array.isArray(v)) return v;
+  if (typeof v === 'string') return [...v];
+  if (v instanceof Set) return [...v];
+  throw new PlErr(who + ': нужен список');
+}
+/** Перестановка по непрерывному числу (когда вариантов слишком много для перебора). */
+function plPermU(len, u, take) {
+  const r = plMulberry(Math.floor(u * 4294967296)), pool = Array.from({ length: len }, (_, i) => i), out = [];
+  for (let i = 0; i < take; i++) { const j = i + Math.floor(r() * (len - i)); [pool[i], pool[j]] = [pool[j], pool[i]]; out.push(pool[i]); }
+  return out;
+}
+function plRandomLib(G) {
+  return {
+    random: () => G.roll('random', 0),
+    uniform: (a, b) => a + (b - a) * G.roll('uniform', 0, { lo: a, hi: b }),
+    randint: (a, b) => { a = Math.trunc(a); b = Math.trunc(b); if (!(b >= a)) throw new PlErr('randint: пустой диапазон'); return a + G.roll('randint', b - a + 1, { lo: a, hi: b }); },
+    randrange: (a, b, s) => {
+      if (b === undefined || b === null) { b = a; a = 0; } s = s === undefined || s === null ? 1 : s;
+      if (!s) throw new PlErr('randrange: шаг не может быть нулём');
+      const n = Math.ceil((b - a) / s); if (!(n > 0)) throw new PlErr('randrange: пустой диапазон');
+      return a + s * G.roll('randrange', n, { lo: a, hi: b, step: s });
+    },
+    choice: l => { const L = plSeqOf(l, 'choice'); if (!L.length) throw new PlErr('choice: пустой список'); return L[G.roll('choice', L.length, { len: L.length })]; },
+    shuffle: l => {
+      if (!Array.isArray(l)) throw new PlErr('shuffle: нужен список');
+      const n = l.length; if (n < 2) return null;
+      const copy = l.slice();
+      const order = n <= PL_SHUF_MAX ? plPerm(n, G.roll('shuffle', plFact(n), { len: n }), n) : plPermU(n, G.roll('shuffle', 0, { len: n }), n);
+      order.forEach((src, i) => { l[i] = copy[src]; });
+      return null;
+    },
+    sample: (l, k) => {
+      const L = plSeqOf(l, 'sample'), n = L.length; k = Math.trunc(k);
+      if (!(k >= 0 && k <= n)) throw new PlErr('sample: запрошено больше элементов, чем есть');
+      if (!k) return [];
+      let tot = 1; for (let i = 0; i < k && tot <= 1e6; i++) tot *= n - i;
+      const idx = tot <= PL_PERM_MAX ? plPerm(n, G.roll('sample', tot, { len: n, take: k }), k) : plPermU(n, G.roll('sample', 0, { len: n, take: k }), k);
+      return idx.map(i => L[i]);
+    },
+    seed: () => { G.warn('random.seed игнорируется: порядок случайных чисел задаёт проверка'); return null; },
+  };
+}
+/** Есть ли в операторе вызов случайных функций (чтобы заранее запомнить состояние). */
+function plUsesRandom(s) {
+  const re = /random|shuffle|randint|randrange|uniform|choice|sample/;
+  try {
+    switch (s.k) {
+      case 'py': return re.test(s.code || '');
+      case 'pyblock': return true;
+      case 'if': return s.branches.some(b => b.cond && re.test(JSON.stringify(b.cond)));
+      case 'while': return !!s.cond && re.test(JSON.stringify(s.cond));
+      case 'say': return re.test(s.text || '');
+      case 'menu': return s.items.some(i => re.test(i.text || '') || re.test(i.condSrc || ''));
+      case 'jump': case 'call': return !!s.expr && re.test(JSON.stringify(s.expr));
+      case 'pause': return !!s.secs && re.test(JSON.stringify(s.secs));
+    }
+  } catch (e) { return false; }
+  return false;
+}
+
 class PlGame {
   /** prog — результат plParseScript; opt: { chars, endings:{list,rules}, persist:Set, maxSteps } */
   constructor(prog, opt) {
@@ -719,11 +793,14 @@ class PlGame {
     this.achData = opt.ach || { list: [], all: [], cg: [] };
     this.maxSteps = opt.maxSteps || 200000;
     this.warns = []; this.warnSet = new Set();
+    this.rndFn = opt.rndFn || null; this.rndSnap = !!opt.rndSnap; this.noHist = !!opt.noHist; this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];   // случайность: единая точка roll() и хук rndFn (тест случайных событий)
     const G = this;
+    const rlib = plRandomLib(G);
     this.names = {
       persistent: this.persistent,
+      random: rlib, randint: rlib.randint, randrange: rlib.randrange, choice: rlib.choice, shuffle: rlib.shuffle, sample: rlib.sample, uniform: rlib.uniform,
       renpy: {
-        random: { randint: (a, b) => a + Math.floor(Math.random() * (b - a + 1)), random: () => Math.random(), choice: l => l[Math.floor(Math.random() * l.length)] },
+        random: rlib,
         notify: m => { G.notices.push({ type: 'notify', text: plStr(m) }); return null; },
         pause: () => null, quit: () => { G.quit = true; return null; },
         movie_cutscene: p => { G.notices.push({ type: 'movie', text: plStr(p) }); return null; },
@@ -748,6 +825,17 @@ class PlGame {
     };
     this.reset();
   }
+  /** Единая точка случайности. n — число равновозможных исходов (0 — непрерывное число от 0 до 1). Хук rndFn может подсказать исход. */
+  roll(kind, n, info) {
+    const cont = !n;
+    const st = this.curStmt;
+    const site = { kind, n, cont, label: this.curLabel, line: st && st.line || 0, file: st && st.file || '', st, info: info || null };
+    let v = this.rndFn ? this.rndFn(site) : undefined;
+    if (v === undefined || v === null || Number.isNaN(+v)) v = cont ? Math.random() : Math.floor(Math.random() * n);
+    v = cont ? Math.min(Math.max(+v, 0), 0.9999999999) : Math.min(Math.max(Math.floor(+v), 0), n - 1);
+    if (this.stmtSnapFor && this.stmtSnapFor === st) this.stmtFeed.push(v);
+    return v;
+  }
   warn(msg) {
     const m = (this.curLabel ? '[' + this.curLabel + '] ' : '') + msg;
     if (this.warnSet.has(m)) return; this.warnSet.add(m); this.warns.push(m);
@@ -757,6 +845,7 @@ class PlGame {
     this.vars = {}; this.frames = []; this.hist = []; this.log = [];
     this.disp = { layers: [], music: null };
     this.notices = []; this.fx = []; this.trans = null; this.quit = false; this.curLabel = ''; this.lastSay = null; this.over = false; this.pend = null;
+    this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];
     for (const s of this.prog.inits) {
       try {
         const v = plEval(s.ast, this);
@@ -785,7 +874,7 @@ class PlGame {
   restore(s) {
     this.frames = s.frames.map(f => ({ body: f.body, i: f.i, base: f.base, label: f.label, next: f.next }));
     this.vars = plClone(s.vars); this.disp = plClone(s.disp); this.log.length = s.logLen; this.lastSay = s.lastSay; this.curLabel = s.curLabel;
-    this.over = false; this.pend = null; this.notices = []; this.fx = []; this.trans = null;
+    this.over = false; this.pend = null; this.notices = []; this.fx = []; this.trans = null; this.quit = false;
   }
   /** Откат делается к реплике или выбору: паузы точками возврата не считаются (как в Ren'Py), иначе «Назад» попадал на паузу, она сама шла дальше, и казалось, что откат не сработал. */
   get canBack() {
@@ -819,7 +908,7 @@ class PlGame {
     return this.run();
   }
   eval(ast) { return plEval(ast, this); }
-  truthy(ast) { if (!ast) return false; try { return plTruthy(plEval(ast, this)); } catch (e) { this.warn('условие не вычислено: ' + (e.message || e)); return false; } }
+  truthy(ast) { if (!ast) return false; try { return plTruthy(plEval(ast, this)); } catch (e) { if (e instanceof PlRndFork) throw e; this.warn('условие не вычислено: ' + (e.message || e)); return false; } }
   popBase() {
     while (this.frames.length) { const f = this.frames.pop(); if (f.base) return f; }
     return null;
@@ -844,10 +933,13 @@ class PlGame {
         continue;
       }
       const s = f.body[f.i];
+      this.curStmt = s;
+      if (this.rndSnap) { if (s._r === undefined) s._r = plUsesRandom(s); if (s._r) { this.stmtSnap = this.snap(); this.stmtSnap.pers = plClone(this.persistent); this.stmtSnapFor = s; this.stmtFeed = []; } }   // тест случайных событий: состояние до оператора со случайностью, чтобы от него можно было пойти по другому исходу
       try {
         const ev = this.exec(s, f);
         if (ev) return ev;
       } catch (e) {
+        if (e instanceof PlRndFork) throw e;
         this.warn('строка ' + (s.line || '?') + ': ' + (e instanceof PlErr ? e.message : 'ошибка: ' + (e && e.message || e)));
         if (this.frames[this.frames.length - 1] === f && f.body[f.i] === s) f.i++;
       }
@@ -863,7 +955,8 @@ class PlGame {
   exec(s, f) {
     switch (s.k) {
       case 'say': {
-        this.hist.push(this.snap()); f.i++;
+        if (!this.noHist) this.hist.push(this.snap());
+        f.i++;
         const ext = s.who === 'extend' && this.lastSay ? this.lastSay : null, tag = ext && ext.tag ? ext.tag : s.who;   // extend продолжает реплику того же персонажа: цвет и тег берём у неё
         const ch = this.prog.chars.get(tag);
         let who = s.who === 'centered' || s.who === 'vcentered' || s.who === 'narrator' || s.who === 'extend' ? '' : (ch ? ch.name : s.who);
@@ -878,9 +971,9 @@ class PlGame {
         return this.fin(ev);
       }
       case 'menu': {
-        this.hist.push(this.snap());
+        if (!this.noHist) this.hist.push(this.snap());
         const items = s.items.map((it, idx) => ({ idx, text: plPlain(plRich(this.interp(it.text))), rich: plRich(this.interp(it.text)), ok: !it.cond || this.truthy(it.cond), cond: it.condSrc }));
-        if (!items.some(x => x.ok)) { this.warn('в меню нет доступных выборов — меню пропущено'); this.hist.pop(); f.i++; return null; }
+        if (!items.some(x => x.ok)) { this.warn('в меню нет доступных выборов — меню пропущено'); if (!this.noHist) this.hist.pop(); f.i++; return null; }
         let prompt = null;
         if (s.prompt) { const ch = this.prog.chars.get(s.prompt.who); const rich = plRich(this.interp(s.prompt.text)); prompt = { who: ch ? this.interp(ch.name) : this.interp(s.prompt.who), rich, text: plPlain(rich), color: ch ? ch.color : '' }; }
         const ev = { type: 'menu', items, prompt, stmt: s };
@@ -888,8 +981,9 @@ class PlGame {
       }
       case 'pause': {
         let secs = null;
-        if (s.secs) { try { secs = Number(this.eval(s.secs)); } catch (e) { secs = null; } }
-        this.hist.push(Object.assign(this.snap(), { k: 'pause' })); f.i++;
+        if (s.secs) { try { secs = Number(this.eval(s.secs)); } catch (e) { if (e instanceof PlRndFork) throw e; secs = null; } }
+        if (!this.noHist) this.hist.push(Object.assign(this.snap(), { k: 'pause' }));
+        f.i++;
         return this.fin({ type: 'pause', secs: Number.isFinite(secs) ? secs : null });
       }
       case 'py': {
