@@ -105,6 +105,7 @@ async function attachFile(a, key, file) {
   else if (vid) { if (!a.path) a.path = 'videos/' + (slug(a.name) || 'video') + '.' + (ext || 'webm'); }
   else if (!img && !a.path) a.path = 'audio/' + a.kind + '/' + (slug(a.name) || 'sound') + '.' + (ext || 'ogg');
   if (typeof prodOnFile === 'function' && prodOnFile(a)) toast(t('pd.auto', a.name), 3600);
+  if (typeof vfOnFile === 'function') vfOnFile(a, key || '');            // запомнить, какой текст озвучен (voicefresh.js)
   commit(true);
   return true;
 }

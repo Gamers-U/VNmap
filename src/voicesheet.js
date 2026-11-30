@@ -67,7 +67,7 @@ Object.assign(D, {
 const VC_WPS = 2.3;                                  // слов в секунду при записи (около 140 в минуту, с паузами)
 const VC_PAGE = 150;
 const VC_ST = ['need', 'script', 'ready'];
-const VC = { grp: '', st: 'all', narr: false, q: '' };   // последние настройки окна (на время сеанса)
+const VC = { grp: '', st: 'all', narr: false, q: '', fr: false };   // последние настройки окна (на время сеанса)
 
 /** Звуковой ресурс реестра, на который ссылается строка voice (так же, как это делает сборка). */
 function vcAudio(ref) {
@@ -111,7 +111,8 @@ function vcCollect(narr) {
     const file = r.voice || '', sg = suggest(r), sug = file ? '' : sg;            // номер занимает и озвученная строка: имена не сдвигаются, когда часть реплик уже записана
     let status = 'need';
     if (file) status = vcHasFile(vcAudio(file)) ? 'ready' : 'script';
-    const it = { r, g, n: g.rows.length + 1, emo: String(r.attrs || '').trim(), note, file, sug, status, words: r.words, line: r.li + r.lead + 1 };
+    const it = { r, g, n: g.rows.length + 1, emo: String(r.attrs || '').trim(), note, file, sug, status, words: r.words, line: r.li + r.lead + 1, fresh: '' };
+    if (file && typeof vfOfLine === 'function') it.fresh = vfOfLine(it);                    // актуальность озвучки (voicefresh.js)
     it.hay = (r.hay + ' ' + it.emo + ' ' + note + ' ' + (file || sug)).toLowerCase();
     g.rows.push(it); g.words += r.words; g.st[status]++; items.push(it);
   }
@@ -123,8 +124,8 @@ const vcClock = g => arClock(Math.round(g.words / VC_WPS));
 /* ---------- выгрузка ---------- */
 const vcStName = s => t('vc.st.' + s);
 function vcTable(items) {
-  const rows = [[t('vc.col.n'), t('vc.col.block'), t('vc.col.line'), t('vc.col.who'), t('vc.col.emo'), t('vc.col.text'), t('vc.col.words'), t('vc.col.note'), t('vc.col.status'), t('vc.col.file')]];
-  for (const x of items) rows.push([x.n, rtBlockName(x.r.n, x.r.f), x.line, x.r.who ? rtWhoName(x.r.who) : t('vc.narr'), x.emo, x.r.plain, x.words, x.note, vcStName(x.status), x.file || x.sug]);
+  const rows = [[t('vc.col.n'), t('vc.col.block'), t('vc.col.line'), t('vc.col.who'), t('vc.col.emo'), t('vc.col.text'), t('vc.col.words'), t('vc.col.note'), t('vc.col.status'), t('vc.col.fresh'), t('vc.col.file')]];
+  for (const x of items) rows.push([x.n, rtBlockName(x.r.n, x.r.f), x.line, x.r.who ? rtWhoName(x.r.who) : t('vc.narr'), x.emo, x.r.plain, x.words, x.note, vcStName(x.status), x.fresh && x.fresh !== 'ok' ? vfStName(x.fresh) : '', x.file || x.sug]);
   return rows;
 }
 const vcFileBase = extra => (slug(P.name) || 'project') + '_voice' + (extra ? '_' + slug(extra) : '');
@@ -144,7 +145,7 @@ function vcExportXlsx(groups, label) {
   const sum = [[t('vc.col.actor'), t('vc.col.chars'), t('vc.col.lines'), t('vc.col.words'), t('vc.col.rec'), t('vc.col.done')]];
   for (const g of groups) { const w = g.rows.reduce((a, x) => a + x.words, 0); sum.push([g.actor ? g.label : g.label + ' (' + t('vc.noactor') + ')', g.chars.join(', '), g.rows.length, w, Math.round(w / VC_WPS / 6) / 10, g.rows.filter(x => x.status === 'ready').length]); }
   sheets.push({ name: nameOf(t('vc.sheet.sum')), rows: sum, widths: [28, 34, 9, 9, 13, 11] });
-  for (const g of groups) sheets.push({ name: nameOf(g.label), rows: vcTable(g.rows), widths: [6, 24, 8, 16, 14, 80, 7, 30, 20, 30] });
+  for (const g of groups) sheets.push({ name: nameOf(g.label), rows: vcTable(g.rows), widths: [6, 24, 8, 16, 14, 80, 7, 30, 20, 24, 30] });
   return saveFile(vcFileBase(label) + '.xlsx', makeXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
@@ -190,6 +191,7 @@ function viApply(plan) {
       const r = x.it.r, L = lines[lead + r.li], m = L == null ? null : RE_TL_SAY.exec(L);
       if (!m || L.replace(/\t/g, '    ').replace(/\s+$/, '') !== norm[r.li] || (m[2] || '') !== r.who || m[4].slice(1, -1).replace(/\t/g, '    ') !== r.body) { stale++; continue; }   // строка должна остаться той, что видна в списке
       lines.splice(lead + r.li, 0, /^[ \t]*/.exec(L)[0] + 'voice "' + x.lit + '"'); n++;
+      if (typeof vfOnInsert === 'function') vfOnInsert(x.a, x.it);                      // запомнить, какой текст озвучен (voicefresh.js)
     }
     if (n) { f.script = lines.join('\n'); nodes.add(ff.node.id); done += n; }
   }
@@ -263,11 +265,12 @@ function openVoiceSheet() {
       const q = h('input', { class: 'inp', type: 'text', placeholder: t('vc.q'), value: VC.q, spellcheck: 'false' });
       const strip = h('div', { class: 'vc-strip' }), stSeg = h('div'), info = h('div', { class: 'vc-info' }), sum = h('div', { class: 'rt-sum' });
       const narrChk = h('input', { type: 'checkbox', id: 'vc-narr', checked: VC.narr });
+      const frChk = h('input', { type: 'checkbox', id: 'vc-fresh', checked: VC.fr });
       const thead = h('thead'), tbody = h('tbody'), wrap = h('div', { class: 'rt-wrap scroll' });
       let view = [];
       const filtered = () => {
         const toks = palToks(VC.q);
-        return data.items.filter(x => (!VC.grp || x.g.key === VC.grp) && (VC.st === 'all' || x.status === VC.st) && (!toks.length || toks.every(k => x.hay.includes(k))));
+        return data.items.filter(x => (!VC.grp || x.g.key === VC.grp) && (VC.st === 'all' || x.status === VC.st) && (!VC.fr || VF_ATTN.includes(x.fresh)) && (!toks.length || toks.every(k => x.hay.includes(k))));
       };
       const curGroup = () => data.groups.find(g => g.key === VC.grp) || null;
       const paintStrip = () => {
@@ -284,7 +287,8 @@ function openVoiceSheet() {
         parts.push(t('vc.lines', lines), t('vc.words', words), t('vc.rec', arClock(Math.round(words / VC_WPS))), t('vc.done', ready, lines));
         info.textContent = parts.join(' · ');
       };
-      const statusEl = x => h('span', { class: 'vc-st s-' + x.status }, vcStName(x.status));
+      const statusEl = x => h('span', { class: 'vc-sts' }, h('span', { class: 'vc-st s-' + x.status }, vcStName(x.status)),
+        x.fresh && VF_ATTN.includes(x.fresh) ? h('span', { class: 'vc-st s-fresh f-' + x.fresh, 'data-tip': t('vc.fresh.btn.t') }, vfStName(x.fresh)) : null);
       const fileEl = x => {
         const nm = x.file || x.sug;
         return h('button', { class: 'vc-file' + (x.file ? ' has' : ' sug'), 'data-tip': x.file ? t('vc.copy.tip') : t('vc.sug.tip') + '. ' + t('vc.copy.tip'), onclick: async () => { if (await copyText(nm)) toast(t('vc.copied')); } }, nm);
@@ -322,16 +326,18 @@ function openVoiceSheet() {
       };
       const paint = () => { if (VC.grp && !curGroup()) VC.grp = ''; paintStrip(); paintInfo(); paintTable(); };
       q.addEventListener('input', () => { VC.q = q.value; shown = VC_PAGE; paintTable(); });
+      frChk.addEventListener('change', () => { VC.fr = frChk.checked; shown = VC_PAGE; paint(); });
       narrChk.addEventListener('change', () => { VC.narr = narrChk.checked; data = vcCollect(VC.narr); shown = VC_PAGE; paint(); });
       const exportBtn = h('button', { class: 'btn sm', id: 'vc-export', onclick: ev => {
         const g = curGroup();
-        const pick = () => data.groups.map(x => Object.assign({}, x, { rows: x.rows.filter(y => VC.st === 'all' || y.status === VC.st) })).filter(x => x.rows.length);
+        const pick = () => data.groups.map(x => Object.assign({}, x, { rows: x.rows.filter(y => (VC.st === 'all' || y.status === VC.st) && (!VC.fr || VF_ATTN.includes(y.fresh))) })).filter(x => x.rows.length);
         menuAt(ev.currentTarget, [
           { label: t('vc.exp.xlsx'), icon: 'download', onClick: () => { const gs = pick(); vcExportXlsx(gs).then(ok => ok && toast(t('vc.exp.done', gs.reduce((s, x) => s + x.rows.length, 0)))); } },
           g ? { label: t('vc.exp.one', g.label), icon: 'download', onClick: () => { const gs = pick().filter(x => x.key === g.key); vcExportXlsx(gs, g.label).then(ok => ok && toast(t('vc.exp.done', gs.reduce((s, x) => s + x.rows.length, 0)))); } } : null,
           { label: t('vc.exp.csv'), icon: 'download', onClick: () => { vcExportCsv(view, VC.grp ? (curGroup() || {}).label : '').then(ok => ok && toast(t('vc.exp.done', view.length))); } },
         ].filter(Boolean));
       } }, icon('download', 15), h('span', t('vc.export')));
+      const frBtn = h('button', { class: 'btn sm', id: 'vc-fbtn', 'data-tip': t('vc.fresh.btn.t'), onclick: () => openVoiceFresh() }, icon('refresh', 15), h('span', t('vc.fresh.btn')));
       const insBtn = h('button', { class: 'btn sm', id: 'vc-ins', 'data-tip': t('vi.title'), onclick: () => openVoiceInsert() }, icon('mic', 15), h('span', t('vi.btn')));
       wrap.append(h('table', { class: 'rt vc-t' }, thead, tbody));
       wrap.addEventListener('scroll', () => { if (view.length > shown && wrap.scrollTop + wrap.clientHeight > wrap.scrollHeight - 500) { shown += VC_PAGE; paintTable(); } });
@@ -340,7 +346,7 @@ function openVoiceSheet() {
       return h('div', { class: 'm-wrap rt-wrapall' },
         modalHead(t('vc.title'), m),
         h('div', { class: 'm-pad bs-sph' }, t('vc.intro')),
-        h('div', { class: 'm-pad rt-bar' }, q, stSeg, h('label', { class: 'ar-chk', 'data-tip': t('vc.o.narr.h') }, narrChk, h('span', t('vc.o.narr'))), insBtn, exportBtn),
+        h('div', { class: 'm-pad rt-bar' }, q, stSeg, h('label', { class: 'ar-chk', 'data-tip': t('vc.o.narr.h') }, narrChk, h('span', t('vc.o.narr'))), h('label', { class: 'ar-chk', 'data-tip': t('vc.fresh.only.t') }, frChk, h('span', t('vc.fresh.only'))), frBtn, insBtn, exportBtn),
         h('div', { class: 'm-pad vc-top' }, strip, info),
         wrap, h('div', { class: 'rt-foot' }, sum, h('span', { class: 'hint vc-foot' }, t('vc.foot'))));
     }

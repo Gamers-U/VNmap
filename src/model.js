@@ -286,6 +286,7 @@ function normalize(p) {
     a.id = a.id || uid('a'); a.kind = STORED_KINDS.includes(a.kind) ? a.kind : 'bg'; a.name = a.name || ''; a.path = a.path || '';
     a.notes = a.notes || ''; a.expr = Array.isArray(a.expr) ? a.expr : []; a.owners = cleanIds(a.owners);
     { const pr = typeof prodClean === 'function' ? prodClean(a.prod) : null; if (pr) a.prod = pr; else delete a.prod; }      // статус работы над ресурсом (assetprod.js)
+    { const vv = typeof vfClean === 'function' ? vfClean(a.vv) : null; if (vv) a.vv = vv; else delete a.vv; }                   // какой текст был озвучен (voicefresh.js)
     if (a.kind === 'bg' && a.cg) a.cg = true; else delete a.cg;                 // CG: показывать в галерее
     if (a.kind === 'music' && a.room === false) a.room = false; else delete a.room;   // музыка: false = не показывать в музыкальной комнате
     a.code = typeof a.code === 'string' ? a.code : ''; a.tpl = typeof a.tpl === 'string' ? a.tpl : ''; a.params = a.params && typeof a.params === 'object' && !Array.isArray(a.params) ? a.params : {};
@@ -396,6 +397,8 @@ function normalize(p) {
     const chain = new Set([e.id]); let x = e;
     while (x && x.parent) { if (chain.has(x.parent)) { x.parent = ''; break; } chain.add(x.parent); x = p.bible.find(y => y.id === x.parent); }
   }
+  /* Актуальность озвучки: P.vf = { sens: 'chk'|'all' } или null (по умолчанию) — voicefresh.js */
+  p.vf = p.vf && typeof p.vf === 'object' && ['chk', 'all'].includes(p.vf.sens) ? { sens: p.vf.sens } : null;
   /* Хронология событий: P.tevents (события), P.tlines (линии), P.cal (календарь или null) — chron.js */
   const clipI = (v, lo, hi) => { const n = Number(v); return v === '' || v == null || !isFinite(n) ? null : Math.min(Math.max(Math.trunc(n), lo), hi); };
   p.cal = p.cal && typeof p.cal === 'object' && !Array.isArray(p.cal) ? p.cal : null;

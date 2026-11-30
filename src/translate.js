@@ -188,6 +188,7 @@ function tlSetVoice(langId, u, assetId) {
   const r = tlRec(langId, u.key, true);
   r.v = assetId || '';
   if (!r.t.trim() && !r.v) delete tlRecs(langId)[u.key]; else if (!r.src) r.src = u.src;
+  if (assetId && typeof vfOnTl === 'function') vfOnTl(langId, u, assetId);       // запомнить, какой текст озвучен (voicefresh.js)
   commit(true);
 }
 

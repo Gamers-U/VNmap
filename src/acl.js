@@ -52,7 +52,7 @@ const ACL_ROLE_AREAS = {
   artist_bg: ['bg', 'gui'], artist_sprite: ['sprite'], composer: ['music'], sound: ['sfx'], voice: ['voice'], translator: ['tr'],
   dev: ['vars', 'achs', 'fx', 'tf', 'font', 'video', 'gui', 'build'], tester: [], manager: ['team'],
 };
-const ACL_META_AREA = { name: 'map', startId: 'map', lofs: 'map', filesUrl: 'build', build: 'build', base: 'tr', gui: 'gui', cal: 'text', acl: 'acl', uid: 'acl' };
+const ACL_META_AREA = { name: 'map', startId: 'map', lofs: 'map', filesUrl: 'build', build: 'build', base: 'tr', gui: 'gui', cal: 'text', vf: 'voice', acl: 'acl', uid: 'acl' };
 const ACL = { busy: false, last: 0 };
 
 const aclAreaName = a => t('acl.area.' + a);
