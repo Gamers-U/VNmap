@@ -50,7 +50,7 @@ Object.assign(D, {
   'vi.title': ['Вставить строки voice в скрипты', 'Insert voice lines into the scripts'],
   'vi.lead': ['Когда записи готовы, перед каждой репликой в скрипте нужна строка voice "файл". Программа находит записи по именам из листа (персонаж_блок_номер) и вставляет такие строки сама. Пока вы не нажали кнопку, ничего не меняется; все вставки отменяются одним Ctrl+Z.', 'When the recordings are ready, every line in the script needs a voice "file" line before it. The app finds the recordings by the names from the sheet (character_block_number) and inserts those lines for you. Nothing changes until you press the button; all the insertions are undone by one Ctrl+Z.'],
   'vi.up': ['Загрузить файлы озвучки', 'Upload voice files'],
-  'vi.up.h': ['Выберите записи, можно сразу много. Файл попадает к реплике, если его имя совпадает с именем из листа: регистр, пробелы и «_» не важны, расширение любое. Записи станут ресурсами вида «Голос».', 'Pick the recordings, many at once if you like. A file goes to a line if its name matches the name from the sheet: case, spaces and “_” do not matter, any extension. The recordings become resources of the “Voice” kind.'],
+  'vi.up.h': ['Выберите записи, можно сразу много или архив .zip от актёра. Файл попадает к реплике, если его имя совпадает с именем из листа: регистр, пробелы и «_» не важны, расширение любое. Записи станут ресурсами вида «Голос».', 'Pick the recordings, many at once if you like, or a .zip archive from an actor. A file goes to a line if its name matches the name from the sheet: case, spaces and “_” do not matter, any extension. The recordings become resources of the “Voice” kind.'],
   'vi.up.done': ['Загружено файлов: {0}', 'Files uploaded: {0}'],
   'vi.up.skip': ['Не нашли реплику для: {0}', 'No line found for: {0}'],
   'vi.sum': ['Можно вставить: {0} · уже с voice: {1} · без записи: {2}', 'Can be inserted: {0} · already with voice: {1} · without a recording: {2}'],
@@ -85,7 +85,9 @@ function vcKey(who) {
 
 /** Все озвучиваемые реплики проекта: { groups:[…], items:[…] }. narr — включать строки без имени. */
 function vcCollect(narr) {
-  const rows = rtCollect().filter(r => r.sub !== 'choice' && (narr || r.who));
+  const all = rtCollect().filter(r => r.sub !== 'choice'), ord = new Map();
+  for (const r of all) { const o = ord.get(r.f.id) || 0; ord.set(r.f.id, o + 1); r.ok = r.f.id + ':' + o; }                // ключ реплики: файл и порядковый номер в нём (не сдвигается, когда в скрипт вставляют строки voice)
+  const rows = all.filter(r => narr || r.who);
   const groups = new Map(), items = [];
   const flines = new Map(), bases = new Map(), taken = new Set();
   const linesOf = f => { let a = flines.get(f.id); if (!a) { a = tlLines(f); flines.set(f.id, a); } return a; };
@@ -111,7 +113,7 @@ function vcCollect(narr) {
     const file = r.voice || '', sg = suggest(r), sug = file ? '' : sg;            // номер занимает и озвученная строка: имена не сдвигаются, когда часть реплик уже записана
     let status = 'need';
     if (file) status = vcHasFile(vcAudio(file)) ? 'ready' : 'script';
-    const it = { r, g, n: g.rows.length + 1, emo: String(r.attrs || '').trim(), note, file, sug, status, words: r.words, line: r.li + r.lead + 1, fresh: '' };
+    const it = { r, g, k: r.ok, n: g.rows.length + 1, emo: String(r.attrs || '').trim(), note, file, sug, status, words: r.words, line: r.li + r.lead + 1, fresh: '' };
     if (file && typeof vfOfLine === 'function') it.fresh = vfOfLine(it);                    // актуальность озвучки (voicefresh.js)
     it.hay = (r.hay + ' ' + it.emo + ' ' + note + ' ' + (file || sug)).toLowerCase();
     g.rows.push(it); g.words += r.words; g.st[status]++; items.push(it);
@@ -235,8 +237,8 @@ function openVoiceInsert() {
         };
         body.replaceChildren(
           h('p', { class: 'hint' }, t('vi.lead')),
-          h('div', { class: 'vi-up' }, h('button', { class: 'btn', id: 'vi-up', onclick: () => pickFiles('audio/*,.ogg,.opus,.mp3,.wav,.flac,.m4a,.aac', true, async fl => {
-            const r = await viUpload(fl, data);
+          h('div', { class: 'vi-up' }, h('button', { class: 'btn', id: 'vi-up', onclick: () => pickFiles('audio/*,.ogg,.opus,.mp3,.wav,.flac,.m4a,.aac,.zip', true, async fl => {
+            const r = await viUpload(await vrExpandZips(fl), data);
             data = vcCollect(true);
             toast(r.ok ? t('vi.up.done', r.ok) + (r.skipped.length ? '. ' + t('vi.up.skip', r.skipped.slice(0, 4).join(', ') + (r.skipped.length > 4 ? '…' : '')) : '') : t('vi.up.skip', r.skipped.slice(0, 4).join(', ') + (r.skipped.length > 4 ? '…' : '')), 5200);
             paint();
@@ -310,7 +312,7 @@ function openVoiceSheet() {
           h('td', { class: 'rt-c-text' }, h('div', { class: 'rt-t' }, ...(qq ? markText(r.plain, qq) : [r.plain])), x.note ? h('div', { class: 'vc-note' }, x.note) : null),
           h('td', { class: 'rt-c-w' }, String(x.words)),
           h('td', { class: 'vc-c-st' }, statusEl(x)),
-          h('td', { class: 'vc-c-file' }, fileEl(x)));
+          h('td', { class: 'vc-c-file' }, h('button', { class: 'btn icon sm vc-rec', 'data-tip': t('vr.row.rec'), 'aria-label': t('vr.row.rec'), onclick: () => openVoiceRec({ it: x }) }, icon('mic', 14)), fileEl(x)));
       };
       const paintTable = () => {
         view = filtered();
@@ -338,6 +340,7 @@ function openVoiceSheet() {
         ].filter(Boolean));
       } }, icon('download', 15), h('span', t('vc.export')));
       const frBtn = h('button', { class: 'btn sm', id: 'vc-fbtn', 'data-tip': t('vc.fresh.btn.t'), onclick: () => openVoiceFresh() }, icon('refresh', 15), h('span', t('vc.fresh.btn')));
+      const recBtn = h('button', { class: 'btn sm', id: 'vc-rec', 'data-tip': t('vr.title'), onclick: () => openVoiceRec({ grp: VC.grp }) }, icon('mic', 15), h('span', t('vr.sheet.btn')));
       const insBtn = h('button', { class: 'btn sm', id: 'vc-ins', 'data-tip': t('vi.title'), onclick: () => openVoiceInsert() }, icon('mic', 15), h('span', t('vi.btn')));
       wrap.append(h('table', { class: 'rt vc-t' }, thead, tbody));
       wrap.addEventListener('scroll', () => { if (view.length > shown && wrap.scrollTop + wrap.clientHeight > wrap.scrollHeight - 500) { shown += VC_PAGE; paintTable(); } });
@@ -346,7 +349,7 @@ function openVoiceSheet() {
       return h('div', { class: 'm-wrap rt-wrapall' },
         modalHead(t('vc.title'), m),
         h('div', { class: 'm-pad bs-sph' }, t('vc.intro')),
-        h('div', { class: 'm-pad rt-bar' }, q, stSeg, h('label', { class: 'ar-chk', 'data-tip': t('vc.o.narr.h') }, narrChk, h('span', t('vc.o.narr'))), h('label', { class: 'ar-chk', 'data-tip': t('vc.fresh.only.t') }, frChk, h('span', t('vc.fresh.only'))), frBtn, insBtn, exportBtn),
+        h('div', { class: 'm-pad rt-bar' }, q, stSeg, h('label', { class: 'ar-chk', 'data-tip': t('vc.o.narr.h') }, narrChk, h('span', t('vc.o.narr'))), h('label', { class: 'ar-chk', 'data-tip': t('vc.fresh.only.t') }, frChk, h('span', t('vc.fresh.only'))), frBtn, recBtn, insBtn, exportBtn),
         h('div', { class: 'm-pad vc-top' }, strip, info),
         wrap, h('div', { class: 'rt-foot' }, sum, h('span', { class: 'hint vc-foot' }, t('vc.foot'))));
     }

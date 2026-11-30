@@ -800,8 +800,15 @@ function frameExtras(w, { launcher }) {
   w.webContents.setWindowOpenHandler(({ url }) => { try { const u = new URL(url); if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href); } catch (e) { /* нет */ } return { action: 'deny' }; });
   w.webContents.on('will-navigate', (e, url) => { if (!isOwnUrl(url)) e.preventDefault(); });
   w.webContents.on('will-attach-webview', e => e.preventDefault());
-  w.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'clipboard-sanitized-write'));
-  w.webContents.session.setPermissionCheckHandler((wc, perm) => perm === 'clipboard-sanitized-write');
+  /* Разрешено: запись в буфер и микрофон (только звук, только своей странице: запись озвучки, 1.7.35). Камера, экран, геолокация и остальное запрещены. */
+  const micOk = (wc, details, ask) => {
+    let url = ''; try { url = (details && (details.requestingUrl || details.securityOrigin)) || (wc && wc.getURL && wc.getURL()) || ''; } catch (x) { url = ''; }
+    if (!isOwnUrl(url)) return false;
+    if (ask) { const types = details && details.mediaTypes; return Array.isArray(types) && types.length > 0 && types.every(x => x === 'audio'); }
+    const mt = details && details.mediaType; return mt === 'audio' || mt === 'unknown';
+  };
+  w.webContents.session.setPermissionRequestHandler((wc, perm, cb, details) => cb(perm === 'clipboard-sanitized-write' || (perm === 'media' && micOk(wc, details, true))));
+  w.webContents.session.setPermissionCheckHandler((wc, perm, origin, details) => perm === 'clipboard-sanitized-write' || (perm === 'media' && micOk(wc, Object.assign({ requestingUrl: origin }, details), false)));
   if (FRAMELESS) {
     w.setMenuBarVisibility(false);
     const state = () => { if (w && !w.isDestroyed()) w.webContents.send('desk:winState', { max: w.isMaximized(), full: w.isFullScreen() }); };

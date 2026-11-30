@@ -1,7 +1,7 @@
 {
   "name": "vnmap-desktop",
   "productName": "Карта новеллы",
-  "version": "1.7.34",
+  "version": "1.7.35",
   "description": "Конструктор визуальных новелл: карта сюжета, сценарии, ресурсы и компилятор в Ren'Py",
   "author": "Карта новеллы",
   "license": "UNLICENSED",
@@ -33,7 +33,7 @@
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "artifactName": "VNMap-win-${arch}-setup.${ext}" },
     "portable": { "artifactName": "VNMap-win-${arch}-portable.${ext}" },
-    "mac": { "target": ["dmg", "zip"], "icon": "build/icon.icns", "category": "public.app-category.developer-tools" },
+    "mac": { "target": ["dmg", "zip"], "icon": "build/icon.icns", "category": "public.app-category.developer-tools", "extendInfo": { "NSMicrophoneUsageDescription": "Микрофон нужен для записи озвучки реплик внутри программы." } },
     "linux": { "target": ["AppImage"], "icon": "build/icon.png", "category": "Development", "mimeTypes": ["application/x-vnmap"] }
   }
 }
