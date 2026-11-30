@@ -153,6 +153,18 @@ Object.assign(D, {
   'tw.resources.2': ['Список ресурсов', 'The resource list'],
   'tw.resources.2.p': ['Для каждого ресурса видно, есть ли он в реестре и есть ли файл. Под названием отмечают статус работы (заказано, в работе, получено, вставлено), срок и исполнителя. Вверху «Копировать чек-лист», CSV и XLSX: список можно отдать художнику или композитору.', 'For each resource you can see whether it is in the registry and whether there is a file. Under the name you mark the work status (ordered, in progress, received, inserted), the deadline and the person. At the top there are Copy checklist, CSV and XLSX: the list can be handed to an artist or a composer.'],
 
+  /* ---------- Библия проекта ---------- */
+  'tw.bible.0.p': ['Библия проекта открылась. Пройдём по ней: новая статья, карточка статьи, поиск и файлы.', 'The project Bible has opened. We will go through it: a new article, the article card, the search and files.'],
+  'tw.bible.1': ['Новая статья', 'A new article'],
+  'tw.bible.1.p': ['«Новая статья» добавляет запись в список слева. Статью можно положить в другую статью (кнопка «Вложенная статья» в её карточке): так получаются разделы и подразделы любой глубины.', 'New article adds an entry to the list on the left. An article can be put inside another one (the Nested article button on its card): that is how sections and subsections of any depth appear.'],
+  'tw.bible.2': ['Карточка статьи', 'The article card'],
+  'tw.bible.2.p': ['Название, категория (своя), статус и другие названия, по которым программа находит статью в текстах глав. Ниже текст с оформлением, связи с персонажами, главами, блоками и переменными, ссылки между статьями и список глав, где статья упоминается. «История изменений» хранит прежние версии.', 'The title, the category (your own), the status and other names the app uses to find the article in chapter texts. Below are the formatted text, the links to characters, chapters, blocks and variables, the links between articles and the list of chapters that mention the article. Change history keeps earlier versions.'],
+  'tw.bible.3': ['Поиск и фильтры', 'Search and filters'],
+  'tw.bible.3.p': ['Поиск ищет по названию, другим названиям, категории и тексту. Рядом фильтры по категории и по статусу.', 'The search looks through the title, other names, the category and the text. Next to it are filters by category and by status.'],
+  'tw.bible.3.t': ['Напечатайте любое слово.', 'Type any word.'],
+  'tw.bible.4': ['В файл и из файла', 'To a file and from a file'],
+  'tw.bible.4.p': ['Кнопка с дискетой сохраняет Библию в файл `.json` (для программы) или `.md` (читать как обычный текст) и загружает такой файл. Повторы пропускаются, а ссылки на персонажей, блоки и переменные восстанавливаются по названиям.', 'The floppy-disk button saves the Bible to a `.json` file (for the app) or an `.md` file (to read as plain text) and loads such a file. Duplicates are skipped, and links to characters, blocks and variables are restored by their names.'],
+
   /* ---------- сниппеты ---------- */
   'tw.snippets.0.p': ['Библиотека сниппетов открылась. Пройдём по ней: готовые примеры, свой сниппет, поиск и файлы.', 'The snippet library has opened. We will go through it: ready examples, your own snippet, search and files.'],
   'tw.snippets.1': ['Готовые примеры', 'Ready examples'],
@@ -443,6 +455,7 @@ const TW_SPEC = {
   rename: { win: '.rn-m', parts: [{ s: '.rn-m .rn-top', watch: '.rn-m .rn-top' }, '.rn-m .rn-form', '.rn-m .rn-body'] },
   charpage: { win: '.cp-m', parts: [{ s: '#cp-pick', watch: '#cp-pick' }, '.cp-m .cp-body'] },
   resources: { win: '.reg-m:has(#rs-scope)', parts: [{ s: '#rs-scope', watch: '#rs-scope' }, '.reg-m .m-main'] },
+  bible: { win: '.bb-m', parts: ['#bb-new', '#bb-right', { s: '#bb-q', watch: '#bb-q' }, '#bb-file'] },
   snippets: { win: '.sp-m', parts: ['#sp-starter', '#sp-new', { s: '#sp-q', watch: '#sp-q' }, '#sp-exp'] },
   customcode: { win: '.cu-m', parts: ['#cu-new', '#cu-up', '.cu-m .cu-body'] },
   translate: { win: '.tl-m', parts: [{ s: '.tl-m .tl-head', until: () => !!document.querySelector('.pop') }, '.tl-m .tl-body'] },

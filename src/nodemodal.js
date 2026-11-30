@@ -118,6 +118,7 @@ function overviewView(st, n) {
     root.append(field(t('nm.defcast'), castPicker(n, 'defaultCast', P.characters.filter(c => c.always).map(c => c.id), () => commit(true)), t('nm.defcast.hint')));
     root.append(progressBlock(n));
     try { const vf = vsNodeField(n, () => st.m.close()); if (vf) root.append(vf); } catch (e) { /* раздел переменных не обязателен для окна */ }
+    try { const bf = typeof bbNodeField === 'function' ? bbNodeField(n, () => st.m.close()) : null; if (bf) root.append(bf); } catch (e) { /* Библия не обязательна для окна */ }
   }
   if (n.type === 'ending' || n.unlock) root.append(unlockBlock(st, n));
   root.append(linksBlock(n));
@@ -236,7 +237,9 @@ function fileView(st, n, f) {
     h('div', { class: 'file-meta' }, status),
     h('div', { class: 'grid3' }, field(t('file.filename'), fname), field(t('file.label'), label), h('div', { class: 'field auto-col' }, h('div', { class: 'lbl' }, ' '), h('div', { class: 'row-actions left' }, auto, dupWarn)))
   );
-  root.append(tabs, tabBody);
+  root.append(tabs);
+  try { const bs = typeof bbFileStrip === 'function' ? bbFileStrip(n, f, () => st.m.close()) : null; if (bs) root.append(bs); } catch (e) { /* Библия не обязательна для окна */ }
+  root.append(tabBody);
   renderTab();
   return root;
 }

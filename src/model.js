@@ -377,6 +377,25 @@ function normalize(p) {
     s.code = s.code.slice(0, 20000); s.name = String(s.name == null ? '' : s.name).trim().slice(0, 80) || s.code.split('\n')[0].slice(0, 40);
     s.note = String(s.note || '').slice(0, 300); s.group = String(s.group || '').trim().slice(0, 40); s.at = Number(s.at) || 0;
   }
+  /* Библия проекта: P.bible = [{ id, parent, title, cat, st, alias, text, chars, nodes, vars, hist, at }] (bible.js) */
+  const seenB = new Set();
+  p.bible = (Array.isArray(p.bible) ? p.bible : []).filter(e => e && typeof e === 'object').slice(0, 1500);
+  const okC = new Set((p.characters || []).map(c => c.id)), okN = new Set((p.nodes || []).map(n => n.id)), okV = new Set((p.vars || []).map(v => v.id));
+  const idList = (a, ok) => [...new Set((Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && ok.has(x)))].slice(0, 200);
+  for (const e of p.bible) {
+    e.id = typeof e.id === 'string' && e.id && !seenB.has(e.id) ? e.id : uid('b'); seenB.add(e.id);
+    e.title = String(e.title == null ? '' : e.title).slice(0, 120); e.cat = String(e.cat || '').trim().slice(0, 40);
+    e.st = ['draft', 'ok', 'old', 'ask'].includes(e.st) ? e.st : 'draft'; e.alias = String(e.alias || '').slice(0, 200); e.text = String(e.text || '').slice(0, 60000);
+    e.parent = typeof e.parent === 'string' ? e.parent : '';
+    e.chars = idList(e.chars, okC); e.nodes = idList(e.nodes, okN); e.vars = idList(e.vars, okV);
+    e.hist = (Array.isArray(e.hist) ? e.hist : []).filter(x => x && typeof x === 'object').slice(0, 12).map(x => ({ at: Number(x.at) || 0, title: String(x.title || '').slice(0, 120), text: String(x.text || '').slice(0, 60000), st: ['draft', 'ok', 'old', 'ask'].includes(x.st) ? x.st : 'draft' }));
+    e.at = Number(e.at) || 0;
+  }
+  for (const e of p.bible) {                                       // родитель должен существовать, цепочка не должна замыкаться
+    if (e.parent && !seenB.has(e.parent)) e.parent = '';
+    const chain = new Set([e.id]); let x = e;
+    while (x && x.parent) { if (chain.has(x.parent)) { x.parent = ''; break; } chain.add(x.parent); x = p.bible.find(y => y.id === x.parent); }
+  }
   /* свой код проекта: P.code = [{ id, name, text, on, note, at }], файлы game/<name>.rpy как есть (customcode.js) */
   const seenO = new Set();
   p.code = (Array.isArray(p.code) ? p.code : []).filter(c => c && typeof c === 'object' && typeof c.text === 'string').slice(0, 60);

@@ -85,9 +85,9 @@ function palCommands() {
 let SEARCH = null, PAL_L = null;
 const palToks = q => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
 const palHas = (hay, toks) => { const x = String(hay || '').toLowerCase(); return toks.every(k => x.includes(k)); };
-const PAL_GROUP = { cmd: 'cmd', node: 'node', file: 'node', edge: 'node', line: 'line', char: 'char', var: 'var', asset: 'asset', note: 'note' };
-const PAL_RANK = { cmd: 0, char: 1, var: 2, node: 3, file: 4, asset: 5, note: 6, line: 7, edge: 8 };
-const PAL_ICON_COLOR = { cmd: null, line: 'cyan', char: 'pink', var: 'orange', asset: 'green', note: 'yellow' };
+const PAL_GROUP = { cmd: 'cmd', node: 'node', file: 'node', edge: 'node', line: 'line', char: 'char', var: 'var', asset: 'asset', note: 'note', bible: 'bible' };
+const PAL_RANK = { cmd: 0, char: 1, var: 2, bible: 2.5, node: 3, file: 4, asset: 5, note: 6, line: 7, edge: 8 };
+const PAL_ICON_COLOR = { cmd: null, line: 'cyan', char: 'pink', var: 'orange', asset: 'green', note: 'yellow', bible: 'purple' };
 const palClean = s => String(s || '').replace(/\\(["'])/g, '$1').replace(/\\n/g, ' ').replace(/\{[^{}]*\}/g, '');
 function palLines() {
   if (PAL_L && PAL_L.ver === DATA_VER && PAL_L.n === P.nodes.length) return PAL_L.rows;
@@ -184,6 +184,14 @@ function palSearch(raw) {
   if (want('asset')) {
     for (const a of P.assets) if (a.kind !== 'fx' && palHas(a.name + ' ' + a.path + ' ' + (a.expr || []).join(' '), toks)) res.push({ kind: 'asset', score: palHas(a.name, toks) ? 1 : 3, ic: KIND_ICON[a.kind] || 'box', title: a.name || a.path, crumb: t('kind1.' + a.kind), snip: (a.expr || []).slice(0, 5).join(', '), run: () => palRegGo(REG_TAB_OF[a.kind] || 'bg', a.id) });
   }
+  /* Библия проекта: статьи по названию, другим названиям, категории и тексту */
+  if (want('bible') && typeof bbList === 'function') {
+    for (const e of bbList()) {
+      const tHit = palHas(e.title + ' ' + e.alias + ' ' + e.cat, toks);
+      if (tHit || palHas(e.text, toks)) res.push({ kind: 'bible', score: tHit ? 0 : 3, ic: 'lore', title: e.title || t('bb.untitled'), crumb: [bbPath(e).join(' › '), e.cat].filter(Boolean).join(' · ') || t('bb.pal.crumb'), tag: bbStName(e.st),
+        snip: tHit ? '' : snippetOf(e.text, toks[0]), run: () => openBible({ sel: e.id }) });
+    }
+  }
   /* заметки-стикеры */
   if (want('note')) {
     for (const c of P.cmts || []) { const n = nodeById(c.nid); if (n && palHas(c.text + ' ' + c.by, toks)) res.push({ kind: 'note', score: 2, ic: 'sticker', title: c.text, crumb: n.title + (c.by ? ' · ' + c.by : ''), tag: c.done ? t('cm.done') : '', nodes: [n.id],
@@ -205,7 +213,7 @@ function openSearch(initial) {
       st.m = m;
       const q = h('input', { class: 'search-input', id: 'search-q', type: 'text', placeholder: t('pal.ph'), autocomplete: 'off', spellcheck: 'false' });
       const chips = h('div', { class: 'pal-chips' }), list = h('div', { class: 'search-list' });
-      const KINDS = ['all', 'cmd', 'node', 'line', 'char', 'var', 'asset', 'note'];
+      const KINDS = ['all', 'cmd', 'node', 'line', 'char', 'var', 'bible', 'asset', 'note'];
       const act = (it, open) => { m.close(); const fn = open && it.runOpen ? it.runOpen : it.run; setTimeout(fn, 0); };
       const renderChips = () => {
         chips.replaceChildren(...KINDS.map(k => h('button', { class: 'pal-chip' + (st.kind === k ? ' on' : ''), onclick: () => { st.kind = k; apply(); q.focus(); } },
