@@ -19,6 +19,7 @@ Object.assign(D, {
     'Two minutes along the main buttons: the map, the search, where the other functions live, the player, the build, the settings. It changes nothing in your project. Page through with the buttons or the ← → keys, Esc closes the tour.'],
   'tour.hero.go': ['Начать тур', 'Start the tour'],
   'tour.task.ok': ['Получилось! Нажмите «Далее».', 'Done! Press Next.'],
+  'tour.gone': ['Этой части окна сейчас нет на экране: она появится, когда в проекте будут нужные для неё данные. Прочитайте описание и нажмите «Далее».', 'This part of the window is not on the screen right now: it appears once the project has the data it needs. Read the description and press Next.'],
   'tour.walk': ['Попробовать на практике', 'Try it hands-on'],
   'tour.walk.tip': ['Программа сама откроет функцию и по шагам попросит что-нибудь сделать, подсвечивая нужные кнопки', 'The app opens the function itself and asks you to do something step by step, highlighting the right buttons'],
   'tour.walk.mark': ['есть практика', 'hands-on available'],
@@ -142,11 +143,13 @@ function tourShow(i, dir) {
   if (s.setup) { try { s.setup(); } catch (e) { /* подготовка не удалась: шаг покажется без неё */ } }
   if (s.target && s.late && !tourEl(s.target)) {
     let n = 0;
+    const soft = !!(T.opts.soft || s.soft), max = Math.ceil((typeof s.wait === 'function' ? s.wait() : s.wait || (soft && i > 0 ? 300 : 1600)) / 100);
     const wait = () => {
       if (TOUR !== T || T.i !== i) return;
       if (tourEl(s.target)) { tourPaint(i); return; }
-      if (++n < 16) { setTimeout(wait, 100); return; }
-      const k = i + (T.dir || 1);                                                       // цели нет: шаг пропускается
+      if (++n < max) { setTimeout(wait, 100); return; }
+      if (soft) { tourPaint(i); return; }                                               // практика: шаг не пропускается, а показывается с пояснением (tourPaint)
+      const k = i + (T.dir || 1);                                                       // цели нет: шаг общего тура пропускается
       if (k < 0) tourPaint(i); else if (k >= T.list.length) tourStop('done'); else tourShow(k, T.dir);
     };
     setTimeout(wait, 100); return;
@@ -157,6 +160,7 @@ function tourPaint(i) {
   const T = TOUR; if (!T) return;
   T.i = i;
   const s = T.list[i], el = s.target ? tourEl(s.target) : null, one = T.list.length === 1, last = i === T.list.length - 1, live = !!(s.live && el);
+  const gone = !!(s.target && !el && (T.opts.soft || s.soft));                           // части окна нет на экране (например, в проекте нет данных): шаг остаётся, с пояснением
   const { dim, blocker, card } = T;
   if (el) {
     const r = el.getBoundingClientRect(), pad = 6;
@@ -172,13 +176,20 @@ function tourPaint(i) {
       h('button', { class: 'btn icon sm', id: 'tour-x', 'data-tip': t('c.close') + ' (Esc)', onclick: () => tourStop('skip') }, icon('x', 16))),
     h('h3', { class: 'tour-h' }, s.h),
     ...String(s.p || '').split('\n').filter(Boolean).map(p => h('p', { class: 'tour-p' }, helpRich(p))),
-    s.task ? h('div', { class: 'tour-task', id: 'tour-task' }, icon('target', 15), h('span', helpRich(s.task))) : null,
+    gone ? h('p', { class: 'tour-p tour-gone' }, icon('info', 14), h('span', helpRich(s.gone || t('tour.gone')))) : null,
+    s.task && !gone ? h('div', { class: 'tour-task', id: 'tour-task' }, icon('target', 15), h('span', helpRich(s.task))) : null,
     s.actions && s.actions.length ? h('div', { class: 'tour-acts' }, s.actions.map(a => h('button', { class: 'btn sm', onclick: () => { const run = a.run; tourStop('action'); if (run) run(); } }, a.label))) : null,
     one ? null : h('div', { class: 'tour-bar' }, h('i', { style: { width: Math.round((i + 1) / T.list.length * 100) + '%' } })),
     h('div', { class: 'tour-nav' }, back, h('div', { class: 'grow' }), (!one && !last) ? h('button', { class: 'btn sm ghost', id: 'tour-skip', onclick: () => tourStop('skip') }, t('tour.skip')) : null, next));
   tourPlace(el ? el.getBoundingClientRect() : null, s.cardAt ? tourEl(s.cardAt) : null);
   if (!live) next.focus({ preventScroll: true });                                         // на «живом» шаге фокус не трогаем: курсор может стоять в поле ввода
-  if (s.until) {                                                                         // ждём, пока человек сделает задание, и отмечаем это галочкой
+  if (gone) {                                                                            // вдруг часть окна появится позже (медленный проект): тогда подсветим её
+    let n = 0;
+    T.poll = setInterval(() => {
+      if (TOUR !== T || T.i !== i) { clearInterval(T.poll); return; }
+      if (tourEl(s.target)) { clearInterval(T.poll); T.poll = 0; tourPaint(i); } else if (++n > 40) { clearInterval(T.poll); T.poll = 0; }
+    }, 250);
+  } else if (s.until) {                                                                  // ждём, пока человек сделает задание, и отмечаем это галочкой
     T.poll = setInterval(() => {
       if (TOUR !== T || T.i !== i) return;
       let d = false; try { d = !!s.until(); } catch (e) { d = false; }

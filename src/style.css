@@ -2026,6 +2026,8 @@ body.game-mode{background:var(--bg)}
 .tour-top{display:flex;align-items:center;justify-content:space-between;min-height:26px;color:var(--text2);font-size:12px}
 .tour-h{margin:0;font-size:16px;text-wrap:balance}
 .tour-p{margin:0;font-size:13.5px;line-height:1.5;color:var(--text2)}
+.tour-gone{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--warn,#d98a00) 14%,transparent);color:var(--text);font-size:13px}
+.tour-gone svg{flex:none;margin-top:2px;color:var(--warn,#d98a00)}
 .tour-p code{font:12.5px ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:6px;background:var(--code-bg,rgba(127,127,127,.16))}
 .tour-acts{display:flex;gap:8px;flex-wrap:wrap}
 .tour-bar{height:3px;border-radius:2px;background:var(--surface2);overflow:hidden}

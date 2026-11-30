@@ -221,5 +221,5 @@ const TOUR_WALKS = { texted: twTextEditor, map: twMap, search: twSearch, ide: tw
 const tlWalkOf = l => (l && TOUR_WALKS[l.tool || l.id]) || null;
 function tlWalkRun(l) {
   const w = tlWalkOf(l); if (!w) return false;
-  return tourStart(w(), { onEnd: why => { if (why === 'done') tlMarkSeen(l.id); } });
+  return tourStart(w(), { soft: true, onEnd: why => { if (why === 'done') tlMarkSeen(l.id); } });
 }

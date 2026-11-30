@@ -51,7 +51,12 @@ function compileProject(over, blobSet) {
   for (const e of P.edges) if (realIds.has(e.from) && realIds.has(e.to)) { outsOf.get(e.from).push(e); insOf.get(e.to).push(e); }
   for (const arr of outsOf.values()) arr.sort((a, b) => { const A = nodeById(a.to), B = nodeById(b.to); return A.y - B.y || A.x - B.x || eidx.get(a.id) - eidx.get(b.id); });
   if (P.nodes.some(n => n.type === 'note') && P.edges.some(e => !realIds.has(e.from) || !realIds.has(e.to))) add('info', t('cmp.noteedges'));
-  if (!real.length) { add('error', t('cmp.empty.project')); return finish(); }
+  if (!real.length) {      // пустой проект: finish() обращается к переменным, которые ниже ещё не заведены, поэтому итог собирается здесь
+    add('error', t('cmp.empty.project'));
+    R.stats = { blocks: 0, files: 0, empty: 0, words: 0, menus: 0, endings: 0, assetFiles: 0, images: 0, bytes: 0, errors: 1, warns: 0 };
+    R.start = null; R.blockLabels = []; R.endingsData = { list: [], rules: {} }; R.achData = { list: [], all: [], cg: [] };
+    return R;
+  }
 
   let start = P.startId && realIds.has(P.startId) ? nodeById(P.startId) : null;
   if (!start) {

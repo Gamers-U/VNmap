@@ -9,6 +9,12 @@
 Object.assign(D, {
   'tw.intro': ['Практика: {0}', 'Hands-on: {0}'],
   'tw.fin': ['Готово', 'That is it'],
+  'tw.gone.win': ['Окно пока не появилось на экране. Если оно откроется, часть шагов подсветится само; если нет, откройте инструмент кнопкой «Открыть» в уроке и пройдите практику ещё раз.', 'The window has not appeared on the screen yet. If it opens, the steps will highlight by themselves; if not, open the tool with the Open button in the lesson and run the practice again.'],
+  'tw.notify.gone': ['Карточки Telegram и Discord и раздел «О чём сообщать» есть только в настольной программе: в браузере уведомления недоступны, поэтому здесь они не нарисованы.', 'The Telegram and Discord cards and the What to report section exist only in the desktop app: notifications are not available in a browser, so they are not drawn here.'],
+  'tw.tprof.gone': ['Эта часть окна появляется, когда в списке выбран профиль. Вернитесь на первый шаг кнопкой «Назад» и нажмите «Новый профиль»: тогда раздел станет виден.', 'This part of the window appears once a profile is selected in the list. Go back with the Back button and press New profile: then the section becomes visible.'],
+  'tw.weight.gone': ['Вывод о весе показывается, когда в реестре есть загруженные файлы (картинки, музыка, звуки): пока считать нечего.', 'The verdict about the weight is shown once the registry has uploaded files (pictures, music, sounds): there is nothing to count yet.'],
+  'tw.varstates.gone': ['Выбор переменной появляется, когда в реестре есть переменные, которые можно отследить (флаги, числа, выборы). Заведите их на вкладке «Переменные» в реестре.', 'The variable picker appears once the registry has variables that can be tracked (flags, numbers, choices). Add them on the Variables tab of the registry.'],
+  'tw.resources.gone': ['В проекте пока нет ни одного ресурса (фона, спрайта, музыки, звука), поэтому выбор блока и фильтры не рисуются. Они появятся, когда в скриптах будут строки вроде `scene bg room`, `show eva happy` или `play music "calm.ogg"`.', 'The project has no resources yet (backgrounds, sprites, music, sounds), so the block picker and the filters are not drawn. They appear once the scripts have lines like `scene bg room`, `show eva happy` or `play music "calm.ogg"`.'],
   'tw.fin.p': ['Теперь вы знаете, где это лежит и как этим пользоваться. Всё, что вы сделали, осталось в проекте, а любую пробу отменяет Ctrl+Z. Урок отмечен пройденным.', 'Now you know where it lives and how to use it. Everything you did stayed in the project, and Ctrl+Z undoes any try. The lesson is marked as done.'],
   'tw.find.t': ['Нажмите подсвеченную кнопку и выберите нужный пункт: так вы запомните, где он лежит.', 'Press the highlighted button and pick the item: this is how you will remember where it lives.'],
 
@@ -535,7 +541,7 @@ const TW_SPEC = {
   recipes: { win: '.rc-m', parts: [{ s: '.rc-m .rc-card', watch: '.rc-m .rc-body' }, '.rc-m .rc-body'] },
   rename: { win: '.rn-m', parts: [{ s: '.rn-m .rn-top', watch: '.rn-m .rn-top' }, '.rn-m .rn-form', '.rn-m .rn-body'] },
   charpage: { win: '.cp-m', parts: [{ s: '#cp-pick', watch: '#cp-pick' }, '.cp-m .cp-body'] },
-  resources: { win: '.reg-m:has(#rs-scope)', parts: [{ s: '#rs-scope', watch: '#rs-scope' }, '.reg-m .m-main'] },
+  resources: { win: '.reg-m:has(.rs-pane)', gone: 'tw.resources.gone', parts: [{ s: '#rs-scope', watch: '#rs-scope' }, '.reg-m .m-main'] },
   bible: { win: '.bb-m', parts: ['#bb-new', '#bb-right', { s: '#bb-q', watch: '#bb-q' }, '#bb-file'] },
   chron: { win: '.chr-m', parts: [{ s: '#chr-new', watch: '#chr-count' }, '#chr-main', '#chr-side', '#chr-probs', '#chr-calbtn'] },
   hotspots: { win: '.hs-m', parts: [{ s: '#hs-new', watch: '#hs-scene' }, '#hs-tools', '#hs-wrap', '#hs-side', '#hs-test'] },
@@ -546,13 +552,13 @@ const TW_SPEC = {
   gui: { win: '.reg-m:has(#gui-note)', open: () => openRegistry('gui'), parts: ['#gui-note', '.reg-m .m-main'] },
   checks: { win: '.sc-m', parts: [{ s: '.sc-m .sc-top', watch: '.sc-m .sc-top' }, '.sc-m .sc-body'] },
   missingfiles: { win: '.mf-dlg', parts: ['#mf-link', '#mf-link-open'] },
-  weight: { win: '.wt-m', parts: ['#wt-verdict', '.wt-m .wt-body'] },
+  weight: { win: '.wt-m', gone: 'tw.weight.gone', parts: ['#wt-verdict', '.wt-m .wt-body'] },
   endguide: { win: '.eg-m', parts: [{ s: '.eg-m .eg-top', watch: '.eg-m .eg-body' }, '.eg-m .eg-body'] },
-  varstates: { win: '.vs-m', parts: [{ s: '#vs-var', watch: '#vs-var' }, { s: '.vs-m .bs-tabrow', watch: '.vs-m .bs-tabrow' }, '.vs-m .bs-body'] },
+  varstates: { win: '.vs-m', gone: 'tw.varstates.gone', parts: [{ s: '#vs-var', watch: '#vs-var' }, { s: '.vs-m .bs-tabrow', watch: '.vs-m .bs-tabrow' }, '.vs-m .bs-body'] },
   stats: { win: '.stats-m', parts: ['.stats-m .sh-card', '.stats-m .sh-card .btn'] },
   branchstats: { win: '.bs-m:has(#bs-wpm)', parts: [{ s: '#bs-wpm', watch: '#bs-wpm' }, { s: '.bs-m .bs-tabrow', watch: '.bs-m .bs-tabrow' }] },
   rndtest: { win: '.rnt-m', parts: [{ s: '#rnt-seg', watch: '#rnt-seg' }, { s: '#rnt-go', watch: '#rnt-body' }, '#rnt-body', { s: '#rnt-more-tg', watch: '#rnt-more' }] },
-  tprof: { win: '.tp-m', parts: [{ s: '#tp-new', watch: '#tp-count' }, '#tp-startsec', '#tp-sec-vars', '#tp-sec-end', '#tp-run'] },
+  tprof: { win: '.tp-m', gone: 'tw.tprof.gone', parts: [{ s: '#tp-new', watch: '#tp-count' }, '#tp-startsec', '#tp-sec-vars', '#tp-sec-end', '#tp-run'] },
   autorun: { win: '.ar-m', parts: ['.ar-m .ar-top', { s: '#ar-go', watch: '.ar-m .bs-body' }, '.ar-m .bs-body'] },
   testlog: { win: '.lg-m', parts: [{ s: '.lg-m .lg-top', watch: '.lg-m .lg-top' }, '#lg-import', '#lg-map'] },
   player: { win: '.play-m', parts: ['#pl-from', '#pl-back', { s: '#pl-panelbtn', watch: '.play-m' }, '#pl-openblock'] },
@@ -564,7 +570,7 @@ const TW_SPEC = {
   whoami: { win: '.set-modal', parts: ['#set-me', '#me-add', '#set-team-reg'] },
   tasks: { win: '.tk-modal', ready: () => typeof tasksOn === 'function' && tasksOn(), none: 'tk.need', parts: [{ s: '.tk-modal .tk-body', watch: '.tk-modal .tk-body' }, '.tk-modal .tk-pane'] },
   whodid: { win: '.wd-modal', ready: () => typeof whOn === 'function' && whOn(), none: 'wd.need', parts: [{ s: '.wd-modal .seg', watch: '.wd-modal .seg' }, '.wd-modal .wd-tbl', '.wd-modal .wd-feed'] },
-  notify: { win: '.nt-modal', parts: [twNth('.nt-modal .nt-card', 0), twNth('.nt-modal .nt-card', 1), twNth('.nt-modal .nt-card', 2)] },
+  notify: { win: '.nt-modal', gone: 'tw.notify.gone', parts: [twNth('.nt-modal .nt-card', 0), twNth('.nt-modal .nt-card', 1), twNth('.nt-modal .nt-card', 2)] },
   review: { win: '.modal', parts: [null, null] },
   collab: { win: '.modal', parts: [null, null] },
   ghopen: { win: '.gho-dlg', parts: [{ s: '#gho-link', watch: '#gho-link' }, '#gho-find'] },
@@ -584,12 +590,13 @@ function twBuild(id) {
     steps.push({ target: null, h: t('tw.intro', name), p: t(k(0) + '.p') + '\n' + t('tw.undo'), setup: twCloseAll });
     steps.push({ target: () => tourEl(tlLocate(l).target), late: true, live: true, h: t(k(1)), p: tlLocate(l).text, task: t('tw.find.t'), setup: twCloseAll, until: () => !!document.querySelector(sp.win) });
   } else {
-    steps.push({ target: ok && !sp.nowin ? sp.win : null, late: true, h: t('tw.intro', name), p: (ok ? t(k(0) + '.p') : t(sp.none)) + '\n' + t('tw.undo'), setup: () => { twCloseAll(); if (ok && !sp.nowin) open(); } });
+    steps.push({ target: ok && !sp.nowin ? sp.win : null, late: true, gone: t('tw.gone.win'), h: t('tw.intro', name), p: (ok ? t(k(0) + '.p') : t(sp.none)) + '\n' + t('tw.undo'), setup: () => { twCloseAll(); if (ok && !sp.nowin) open(); } });
   }
   if (ok) sp.parts.forEach((pt, i) => {
     const n = i + 1 + (sp.find ? 1 : 0), s = pt && typeof pt === 'object' ? pt : { s: pt };
     const live = !!(s.watch || s.until); let b0 = '';
-    steps.push(Object.assign(twStep(id, n, s.s || null, { late: !!s.s, cardAt: s.at }), {
+    const gk = s.gone || sp.gone;
+    steps.push(Object.assign(twStep(id, n, s.s || null, { late: !!s.s, cardAt: s.at, gone: gk ? t(gk) : undefined }), {
       setup: () => { if (s.pre) s.pre(); else open(); if (s.watch) b0 = twSig(s.watch); },
       live, task: live ? t(k(n) + '.t') : undefined, until: live ? (s.until ? s.until : () => twSig(s.watch) !== b0) : undefined,
     }));
