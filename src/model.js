@@ -432,6 +432,7 @@ function normalize(p) {
     e.after = idList(e.after, seenH).filter(x => x !== e.id); e.before = idList(e.before, seenH).filter(x => x !== e.id);
     if (e.story) { if (storySeen) e.story = false; storySeen = true; }
   }
+  hsNormalize(p);                                                 // интерактивные сцены: P.hscenes (hotspots.js)
   /* свой код проекта: P.code = [{ id, name, text, on, note, at }], файлы game/<name>.rpy как есть (customcode.js) */
   const seenO = new Set();
   p.code = (Array.isArray(p.code) ? p.code : []).filter(c => c && typeof c === 'object' && typeof c.text === 'string').slice(0, 60);

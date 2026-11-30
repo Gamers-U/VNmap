@@ -134,7 +134,7 @@ function aclNeed(k, b, a, rt, Bp) {
     if (fl && fl.length && fl.every(f => f === 'owners' || f === 'prod') && (rt.can('team') || rt.can(kind))) return '';
     return rt.can(kind) ? '' : kind;
   }
-  if (pre === 'b' || pre === 'h' || pre === 'i') return rt.can('text') || rt.can('chars') ? '' : 'text';
+  if (pre === 'b' || pre === 'h' || pre === 'i' || pre === 'j') return rt.can('text') || rt.can('chars') ? '' : 'text';
   if (pre === 'v') return rt.can('vars') ? '' : 'vars';
   if (pre === 'g') return rt.can('achs') ? '' : 'achs';
   if (pre === 'l' || pre === 'r') return rt.can('tr') ? '' : 'tr';

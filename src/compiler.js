@@ -286,6 +286,8 @@ function compileProject(over, blobSet) {
   const allLabels = new Set([...declared.keys(), ...[...info.values()].flatMap(I => [I.blk, ...I.files.map(F => F.label)]), 'start', 'quit', 'splashscreen', 'main_menu', 'after_load']);
   const chapLabels = new Set([...declared.keys(), ...[...info.values()].flatMap(I => [I.blk, ...I.files.map(F => F.label)]), 'start']);
   if (cc) for (const n of cc.labels) allLabels.add(n);
+  const hsLab = typeof hsLabels === 'function' && (P.hscenes || []).length ? hsLabels() : new Map();
+  for (const lb of hsLab.values()) allLabels.add(lb);
   for (const j of jumps) if (!allLabels.has(j.to)) add('warn', t('cmp.jump.missing', j.kw, j.to, j.ref.file.title || '?'), j.ref);
   if (emptyFiles.length) add('info', t('cmp.empty.files', emptyFiles.length, emptyFiles.slice(0, 4).map(r => r.file.title || '?').join(', ') + (emptyFiles.length > 4 ? '…' : '')), emptyFiles[0]);
 
@@ -570,6 +572,7 @@ function compileProject(over, blobSet) {
   R.extras = [];
   if (opt.extras !== false) cmpExtras();
   cmpGui();
+  cmpHotspots();
 
   // story/*.rpy
   if (opt.mode !== 'single') for (const I of info.values()) for (const F of I.files) R.files.push({ path: F.path, text: fileBody(I, F), story: true });
@@ -619,6 +622,17 @@ function compileProject(over, blobSet) {
     add('info', t('cmp.gui.file', vals.length + Object.keys(over).length));
   }
   /* галерея CG */
+  /* интерактивные сцены (hotspots.js): game/hotspots.rpy, только если сцены есть */
+  function cmpHotspots() {
+    if (typeof hsEmit !== 'function' || !(P.hscenes || []).length) return;
+    const labels = hsLabels();
+    for (const lb of labels.values()) if (chapLabels.has(lb)) add('warn', t('cmp.hs.lbl', lb));
+    const aud = id => { const a = P.assets.find(x => x.id === id); const p = a ? assetTarget.get(a.id + '|') : null; return a && p ? { path: p, kind: a.kind } : null; };
+    const img = id => { const a = P.assets.find(x => x.id === id); return a ? assetTarget.get(a.id + '|') || (a.kind === 'sprite' && a.expr && a.expr.length ? assetTarget.get(a.id + '|' + a.expr[0]) : null) || null : null; };
+    const lines = hsEmit({ img, aud, labels, ph: !!opt.placeholders, add, tag: id => { const c = charById(id); return c ? c.tag : ''; }, fileLabel: id => { const r = cbFileOf(id); return r ? fileLabel(r.file) : ''; } });
+    const G = hdr(t('cmp.f.hotspots')); G.push('# ' + t('cmp.hs.hint'), '', ...lines);
+    R.files.push({ path: 'game/hotspots.rpy', text: G.join('\n') + '\n' });
+  }
   function cmpGallery() {
     const W = 320, H = 180;
     const cgs = P.assets.filter(a => a.kind === 'bg' && a.cg && (a.name || '').trim());

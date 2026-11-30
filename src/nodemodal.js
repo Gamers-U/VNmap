@@ -455,6 +455,7 @@ function tabScript(st, n, f, goTab) {
       { label: t('q.stopmusic'), icon: 'music', onClick: () => ins('stop music fadeout 1.0') },
       { label: t('q.label'), icon: 'flag', onClick: () => ins(`label ${fileLabel(f)}:`) },
       { label: t('q.call'), icon: 'link', onClick: () => setTimeout(() => pickFile(b, fl => ins(`call ${fileLabel(fl)}`)), 30) },
+      { label: t('hs.q'), icon: 'target', onClick: () => setTimeout(() => hsPickScene(b, sc => ins(`call ${hsLabel(sc)}`)), 30) },
       { label: t('q.pause'), icon: 'zap', onClick: () => ins('pause 1.0') },
       { label: t('q.comment'), icon: 'code', onClick: () => ins('# \u0001') },
       { sep: true },

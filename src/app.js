@@ -140,6 +140,7 @@ function onProjectReplaced() {
   const pn = $('#proj-name'); if (pn) pn.value = P.name;
   updateStatus(); updateUndoButtons();
   if (typeof mfAfterReplace === 'function') mfAfterReplace();
+  if (typeof hsAfterReplace === 'function') hsAfterReplace();
   if (typeof aclAutoJoin === 'function') aclAutoJoin();
 }
 

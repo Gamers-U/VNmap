@@ -911,7 +911,9 @@ class PlGame {
       }
       case 'call': {
         const name = s.expr ? plStr(this.eval(s.expr)) : s.target;
-        f.i++; this.pushBase(name); return null;
+        f.i++;
+        if (!this.prog.labels.has(name) && typeof hsSceneByLabel === 'function') { const hs = hsSceneByLabel(name); if (hs) { this.notices.push({ type: 'notify', text: t('hs.pl.skip', hs.name || t('hs.untitled')) }); return null; } }      // интерактивная сцена (hotspots.js) в плеере пропускается
+        this.pushBase(name); return null;
       }
       case 'return': { const b = this.popBase(); if (b) { const lb = this.baseLabel(); if (lb) this.curLabel = lb; } return null; }
       case 'scene': {
