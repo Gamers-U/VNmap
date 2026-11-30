@@ -78,7 +78,7 @@ const UI_MODS = ['analysis', 'text', 'code', 'team', 'translate'];      // «С�
 /** Профессиональный режим: строка разделов под верхней панелью (инструменты на виду). Пункты берутся из TOOL_ITEMS по id и фильтруются uiShow. */
 const UI_STRIP = [
   { id: 'map', ic: 'fit', items: ['layout', 'mappdf', 'notes'] },
-  { id: 'text', ic: 'docLines', items: ['bible', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'translate'] },
+  { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'translate'] },
   { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'recipes', 'gui'] },
   { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide', 'weight'] },
   { id: 'play', ic: 'play', items: ['player', 'autorun', 'htmlgame', 'renpy', 'ctrlcheck'] },
@@ -169,7 +169,7 @@ function uiStrip() {
    Идентификаторы совпадают с пунктами меню «Инструменты» (TOOL_ITEMS) и с кнопками верхней панели. Незнакомое видно всегда. */
 const UI_LVL = {
   layout: ['s'], mappdf: ['s'], notes: ['s'], texted: ['s'], docimport: ['s'], digest: ['s'], checks: ['s'], missingfiles: ['s'], htmlgame: ['s'], renpy: ['s'], player: ['s'], stats: ['s'],
-  bible: ['p', 'text'], replicas: ['p', 'text'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
+  bible: ['p', 'text'], chron: ['p', 'text'], replicas: ['p', 'text'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
   varstates: ['p', 'analysis'], branchstats: ['p', 'analysis'], autorun: ['p', 'analysis'], testlog: ['p', 'analysis'],
   whoami: ['p', 'team'], tasks: ['p', 'team'], whodid: ['p', 'team'], notify: ['x'], review: ['p', 'team'], team: ['p', 'team'], translate: ['p', 'translate'], collab: ['x'], gui: ['s'],
   ghopen: ['x'], snapshots: ['s'],

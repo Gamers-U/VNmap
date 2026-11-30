@@ -396,6 +396,42 @@ function normalize(p) {
     const chain = new Set([e.id]); let x = e;
     while (x && x.parent) { if (chain.has(x.parent)) { x.parent = ''; break; } chain.add(x.parent); x = p.bible.find(y => y.id === x.parent); }
   }
+  /* Хронология событий: P.tevents (события), P.tlines (линии), P.cal (календарь или null) — chron.js */
+  const clipI = (v, lo, hi) => { const n = Number(v); return v === '' || v == null || !isFinite(n) ? null : Math.min(Math.max(Math.trunc(n), lo), hi); };
+  p.cal = p.cal && typeof p.cal === 'object' && !Array.isArray(p.cal) ? p.cal : null;
+  if (p.cal) {
+    const ms = (Array.isArray(p.cal.months) ? p.cal.months : []).filter(m => m && typeof m === 'object').slice(0, 48).map(m => ({ n: String(m.n == null ? '' : m.n).slice(0, 30) || '?', d: clipI(m.d, 1, 400) || 30 }));
+    const era = String(p.cal.era || '').slice(0, 20);
+    p.cal = p.cal.type === 'custom' && ms.length ? { type: 'custom', era, months: ms } : era.trim() ? { type: 'greg', era, months: [] } : null;
+  }
+  const seenL = new Set(), lkinds = ['world', 'char', 'org', 'branch', 'other'];
+  p.tlines = (Array.isArray(p.tlines) ? p.tlines : []).filter(l => l && typeof l === 'object').slice(0, 40);
+  for (const l of p.tlines) {
+    l.id = typeof l.id === 'string' && l.id && !seenL.has(l.id) ? l.id : uid('i'); seenL.add(l.id);
+    l.name = String(l.name == null ? '' : l.name).slice(0, 60); l.color = COLOR_NAMES.includes(l.color) ? l.color : 'blue'; l.kind = lkinds.includes(l.kind) ? l.kind : 'other';
+  }
+  const seenH = new Set(), units = ['d', 'mo', 'y'], okB = new Set((p.bible || []).map(b => b.id));
+  p.tevents = (Array.isArray(p.tevents) ? p.tevents : []).filter(e => e && typeof e === 'object').slice(0, 3000);
+  for (const e of p.tevents) {
+    e.id = typeof e.id === 'string' && e.id && !seenH.has(e.id) ? e.id : uid('h'); seenH.add(e.id);
+    e.title = String(e.title == null ? '' : e.title).slice(0, 120); e.desc = String(e.desc || '').slice(0, 4000);
+    e.kind = ['exact', 'approx', 'range', 'rel', 'zero'].includes(e.kind) ? e.kind : 'exact';
+    e.y = clipI(e.y, -10000000, 10000000); e.m = clipI(e.m, 0, 48) || 0; e.d = clipI(e.d, 0, 400) || 0;
+    e.ey = clipI(e.ey, -10000000, 10000000); e.em = clipI(e.em, 0, 48) || 0; e.ed = clipI(e.ed, 0, 400) || 0;
+    e.tol = clipI(e.tol, 0, 1000000) || 0; e.tolu = units.includes(e.tolu) ? e.tolu : 'y';
+    const r = e.rel && typeof e.rel === 'object' ? e.rel : {};
+    e.rel = { to: typeof r.to === 'string' ? r.to : '', n: clipI(r.n, 0, 1000000) || 0, u: units.includes(r.u) ? r.u : 'y', dir: r.dir < 0 ? -1 : 1, from: r.from === 'end' ? 'end' : 'start' };
+    e.line = typeof e.line === 'string' && seenL.has(e.line) ? e.line : ''; e.cat = String(e.cat || '').trim().slice(0, 40); e.alt = String(e.alt || '').trim().slice(0, 60);
+    e.chars = idList(e.chars, okC); e.nodes = idList(e.nodes, okN); e.arts = idList(e.arts, okB);
+    e.role = e.role === 'birth' || e.role === 'death' ? e.role : ''; e.rc = e.role && typeof e.rc === 'string' && okC.has(e.rc) ? e.rc : ''; if (!e.rc) e.role = '';
+    e.story = e.story === true; e.at = Number(e.at) || 0;
+  }
+  let storySeen = false;
+  for (const e of p.tevents) {                                     // связи с другими событиями должны вести на существующие; «начало сюжета» только одно
+    if (e.rel.to && (!seenH.has(e.rel.to) || e.rel.to === e.id)) e.rel.to = '';
+    e.after = idList(e.after, seenH).filter(x => x !== e.id); e.before = idList(e.before, seenH).filter(x => x !== e.id);
+    if (e.story) { if (storySeen) e.story = false; storySeen = true; }
+  }
   /* свой код проекта: P.code = [{ id, name, text, on, note, at }], файлы game/<name>.rpy как есть (customcode.js) */
   const seenO = new Set();
   p.code = (Array.isArray(p.code) ? p.code : []).filter(c => c && typeof c === 'object' && typeof c.text === 'string').slice(0, 60);

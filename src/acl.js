@@ -52,7 +52,7 @@ const ACL_ROLE_AREAS = {
   artist_bg: ['bg', 'gui'], artist_sprite: ['sprite'], composer: ['music'], sound: ['sfx'], voice: ['voice'], translator: ['tr'],
   dev: ['vars', 'achs', 'fx', 'tf', 'font', 'video', 'gui', 'build'], tester: [], manager: ['team'],
 };
-const ACL_META_AREA = { name: 'map', startId: 'map', lofs: 'map', filesUrl: 'build', build: 'build', base: 'tr', gui: 'gui', acl: 'acl', uid: 'acl' };
+const ACL_META_AREA = { name: 'map', startId: 'map', lofs: 'map', filesUrl: 'build', build: 'build', base: 'tr', gui: 'gui', cal: 'text', acl: 'acl', uid: 'acl' };
 const ACL = { busy: false, last: 0 };
 
 const aclAreaName = a => t('acl.area.' + a);
@@ -134,7 +134,7 @@ function aclNeed(k, b, a, rt, Bp) {
     if (fl && fl.length && fl.every(f => f === 'owners' || f === 'prod') && (rt.can('team') || rt.can(kind))) return '';
     return rt.can(kind) ? '' : kind;
   }
-  if (pre === 'b') return rt.can('text') || rt.can('chars') ? '' : 'text';
+  if (pre === 'b' || pre === 'h' || pre === 'i') return rt.can('text') || rt.can('chars') ? '' : 'text';
   if (pre === 'v') return rt.can('vars') ? '' : 'vars';
   if (pre === 'g') return rt.can('achs') ? '' : 'achs';
   if (pre === 'l' || pre === 'r') return rt.can('tr') ? '' : 'tr';

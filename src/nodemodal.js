@@ -119,6 +119,7 @@ function overviewView(st, n) {
     root.append(progressBlock(n));
     try { const vf = vsNodeField(n, () => st.m.close()); if (vf) root.append(vf); } catch (e) { /* раздел переменных не обязателен для окна */ }
     try { const bf = typeof bbNodeField === 'function' ? bbNodeField(n, () => st.m.close()) : null; if (bf) root.append(bf); } catch (e) { /* Библия не обязательна для окна */ }
+    try { const cf = typeof chrNodeField === 'function' ? chrNodeField(n, () => st.m.close()) : null; if (cf) root.append(cf); } catch (e) { /* хронология не обязательна для окна */ }
   }
   if (n.type === 'ending' || n.unlock) root.append(unlockBlock(st, n));
   root.append(linksBlock(n));

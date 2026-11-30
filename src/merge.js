@@ -27,14 +27,14 @@ const mgClone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)
 function mgEntities(p) {
   const M = new Map();
   const tl = p.tl || {};
-  M.set('meta', { name: p.name || '', startId: p.startId || '', uid: p.uid || '', filesUrl: p.filesUrl || '', build: mgClone(p.build) || {}, base: tl.base || '', lofs: mgClone(p.lofs) || {}, gui: mgClone(p.gui) || {}, acl: mgClone(p.acl) || {} });
+  M.set('meta', { name: p.name || '', startId: p.startId || '', uid: p.uid || '', filesUrl: p.filesUrl || '', build: mgClone(p.build) || {}, base: tl.base || '', lofs: mgClone(p.lofs) || {}, gui: mgClone(p.gui) || {}, acl: mgClone(p.acl) || {}, cal: mgClone(p.cal) || null });
   for (const n of p.nodes || []) {
     const rest = Object.assign({}, n); delete rest.files;
     rest.fileIds = (n.files || []).map(f => f.id);
     M.set('n/' + n.id, mgClone(rest));
     for (const f of n.files || []) M.set('f/' + f.id, Object.assign(mgClone(f), { nodeId: n.id }));
   }
-  for (const [pre, arr] of [['e', p.edges], ['c', p.characters], ['a', p.assets], ['v', p.vars], ['m', p.members], ['k', p.cmts], ['x', p.ign], ['g', p.achs], ['q', p.tasks], ['s', p.snippets], ['o', p.code], ['b', p.bible]]) for (const x of arr || []) M.set(pre + '/' + x.id, mgClone(x));
+  for (const [pre, arr] of [['e', p.edges], ['c', p.characters], ['a', p.assets], ['v', p.vars], ['m', p.members], ['k', p.cmts], ['x', p.ign], ['g', p.achs], ['q', p.tasks], ['s', p.snippets], ['o', p.code], ['b', p.bible], ['h', p.tevents], ['i', p.tlines]]) for (const x of arr || []) M.set(pre + '/' + x.id, mgClone(x));
   for (const l of tl.langs || []) {
     M.set('l/' + l.id, mgClone(l));
     const groups = {};
@@ -55,7 +55,7 @@ function mgHash(o) {
 function mgBuild(M, ref) {
   const out = mgClone(ref) || {};
   const meta = M.get('meta') || {};
-  out.name = meta.name; out.startId = meta.startId; out.filesUrl = meta.filesUrl || ''; out.uid = meta.uid || out.uid; out.build = mgClone(meta.build) || out.build; out.lofs = mgClone(meta.lofs) || {}; out.gui = mgClone(meta.gui) || {}; out.acl = mgClone(meta.acl) || {};
+  out.name = meta.name; out.startId = meta.startId; out.filesUrl = meta.filesUrl || ''; out.uid = meta.uid || out.uid; out.build = mgClone(meta.build) || out.build; out.lofs = mgClone(meta.lofs) || {}; out.gui = mgClone(meta.gui) || {}; out.acl = mgClone(meta.acl) || {}; out.cal = mgClone(meta.cal) || null;
   const refOrder = arr => (arr || []).map(x => x.id);
   const list = (pre, refArr) => {
     const have = [...M.keys()].filter(k => k.startsWith(pre + '/')).map(k => k.slice(pre.length + 1));
@@ -76,7 +76,7 @@ function mgBuild(M, ref) {
     return n;
   });
   out.edges = list('e', ref && ref.edges); out.characters = list('c', ref && ref.characters); out.assets = list('a', ref && ref.assets);
-  out.vars = list('v', ref && ref.vars); out.members = list('m', ref && ref.members); out.cmts = list('k', ref && ref.cmts); out.ign = list('x', ref && ref.ign); out.achs = list('g', ref && ref.achs); out.tasks = list('q', ref && ref.tasks); out.snippets = list('s', ref && ref.snippets); out.code = list('o', ref && ref.code); out.bible = list('b', ref && ref.bible);
+  out.vars = list('v', ref && ref.vars); out.members = list('m', ref && ref.members); out.cmts = list('k', ref && ref.cmts); out.ign = list('x', ref && ref.ign); out.achs = list('g', ref && ref.achs); out.tasks = list('q', ref && ref.tasks); out.snippets = list('s', ref && ref.snippets); out.code = list('o', ref && ref.code); out.bible = list('b', ref && ref.bible); out.tevents = list('h', ref && ref.tevents); out.tlines = list('i', ref && ref.tlines);
   const langs = list('l', ref && ref.tl && ref.tl.langs);
   const rec = {};
   for (const l of langs) rec[l.id] = {};

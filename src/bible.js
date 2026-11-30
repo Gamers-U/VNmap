@@ -497,7 +497,7 @@ function openBible(o) {
       h('div', { class: 'bb-meta' }, field(t('bb.cat'), cat), field(t('bb.f.parent'), parentSel)), dl,
       h('div', { class: 'bb-meta1' }, stSeg),
       field(t('bb.f.alias'), alias, t('bb.f.alias.h')),
-      body, links, rel, men);
+      body, links, rel, men, typeof chrArtField === 'function' ? chrArtField(e, () => api.m.close()) : null);
     paintBody(); paintLinks(); paintRel(); paintMen();
   }
   /* история изменений: список прежних версий, показать и вернуть */
