@@ -399,6 +399,8 @@ function normalize(p) {
   }
   /* Актуальность озвучки: P.vf = { sens: 'chk'|'all' } или null (по умолчанию) — voicefresh.js */
   p.vf = p.vf && typeof p.vf === 'object' && ['chk', 'all'].includes(p.vf.sens) ? { sens: p.vf.sens } : null;
+  /* Литературный анализ: P.lit = { excl: [...], rules: [...] } или null — litcore.js */
+  p.lit = typeof litNormalize === 'function' ? litNormalize(p.lit) : null;
   /* Хронология событий: P.tevents (события), P.tlines (линии), P.cal (календарь или null) — chron.js */
   const clipI = (v, lo, hi) => { const n = Number(v); return v === '' || v == null || !isFinite(n) ? null : Math.min(Math.max(Math.trunc(n), lo), hi); };
   p.cal = p.cal && typeof p.cal === 'object' && !Array.isArray(p.cal) ? p.cal : null;
