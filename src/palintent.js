@@ -33,6 +33,7 @@ const PAL_INTENT = {
   ctrlcheck: 'контрольная новелла проверка сборки ренпай чек-лист отчёт не запускается ошибка при запуске test novel checklist report build does not run',
   tasks: 'задачи сроки дедлайны кто делает назначить сцену приоритет ресурсы срок ресурса tasks deadlines assign priority resource deadline',
   notify: 'уведомления телеграм дискорд сообщение напоминание закрыл проект пауза notifications telegram discord reminder',
+  aiexec: 'исполнитель ии ии-исполнитель агент нейросеть поручить задание поручи ии сделай за меня рутина план выполнить автоматически завести персонажей добавить блоки проверить проект написать черновик главы черновик ии правки ии проверить правки ии принять правки ии claude gemini groq ollama chatgpt ai executor agent assistant task plan routine create characters add blocks draft review ai changes accept',
   review: 'проверка правок ветки авторов принять правки ревью рецензия review accept changes author branches',
   whoami: 'я это кто я автор имя участник мой профиль who am i author member',
   whodid: 'кто что сделал правки по людям вклад участников за неделю месяц who did what contributions members week month',

@@ -78,6 +78,10 @@ function compileProject(over, blobSet) {
   const reachable = new Set(seen);
   const rest = real.filter(n => !seen.has(n.id)).sort(byXY);
   rest.forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  for (const n of real) for (const f of n.files || []) {                  // черновики ИИ с пометкой, которые автор ещё не перечитал
+    const ai = String(f.script || '').split('\n').findIndex(l => /ИИ-черновик/.test(l));
+    if (ai >= 0) add('warn', t('cmp.aidraft', n.title, f.title || f.filename || '?'), { node: n, file: f, line: ai + 1 });
+  }
   if (opt.includeUnreachable) rest.forEach(walk);
   R.order = order.map(n => n.id);
 

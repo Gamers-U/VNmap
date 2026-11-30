@@ -635,6 +635,7 @@ const D = {
   'cmp.start.auto': ['Стартовый блок не выбран, взят «{0}». Выберите его явно.', 'No start block chosen, “{0}” was used. Pick it explicitly.'],
   'cmp.start.many': ['Стартовый блок не выбран. Блоков без входящих стрелок {1}, взят «{0}».', 'No start block chosen. {1} blocks have no incoming arrows, “{0}” was used.'],
   'cmp.fix.setstart': ['Сделать стартовым', 'Make it the start'],
+  'cmp.aidraft': ['В блоке «{0}», глава «{1}», остался черновик ИИ с пометкой «ИИ-черновик»: перечитайте текст, поправьте и удалите строку с пометкой.', 'In block “{0}”, chapter “{1}”, an AI draft with the “ИИ-черновик” mark is left: reread the text, fix it and delete the line with the mark.'],
   'cmp.unreach': ['Блок «{0}» недостижим от старта: к нему не ведёт ни одна стрелка.', 'Block “{0}” is unreachable from the start: no arrow leads to it.'],
   'cmp.unreach.tag': ['недостижим', 'unreachable'],
   'cmp.label.dup': ['Метка «{0}» объявлена в нескольких файлах', 'Label “{0}” is declared in several files'],

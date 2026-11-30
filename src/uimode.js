@@ -46,7 +46,7 @@ Object.assign(D, {
   'ui.g.code': ['Код', 'Code'], 'ui.g.code.tip': ['Свой код проекта, сниппеты, рецепты Ren\'Py, интерфейс игры', 'Your project code, snippets, Ren\'Py recipes, the game interface'],
   'ui.g.check.tip': ['Проверка сюжета, недостающие файлы, переменные, статистика, ветки и время, журнал прохождений и тепловая карта, гайд по концовкам, вес и сводка ресурсов', 'Plot check, missing files, variables, statistics, branches and time, playthrough log and heat map, endings guide, asset weight and list'],
   'ui.g.play.tip': ['Плеер, автопрогон, HTML-игра для тестеров, запуск в Ren\'Py', 'Player, auto-run, HTML game for testers, run in Ren\'Py'],
-  'ui.g.team.tip': ['Команда и роли, «кто я», задачи и сроки, кто что сделал, проверка правок', 'Team and roles, “who am I”, tasks and deadlines, who did what, review of changes'],
+  'ui.g.team.tip': ['Команда и роли, «кто я», задачи и сроки, кто что сделал, проверка правок, ИИ-исполнитель', 'Team and roles, “who am I”, tasks and deadlines, who did what, review of changes, the AI executor'],
   'ui.more': ['Ещё', 'More'], 'ui.more.tip': ['Все возможности по разделам: карта, тексты, код, проверки, игра, команда', 'All features by section: map, texts, code, checks, play, team'],
   'ui.more.other': ['Ещё', 'Other'],
   'ui.build': ['Сборка', 'Build'], 'ui.build.tip': ['Собрать игру для Ren\'Py', 'Build the game for Ren\'Py'],
@@ -82,7 +82,7 @@ const UI_STRIP = [
   { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'recipes', 'gui'] },
   { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide', 'weight'] },
   { id: 'play', ic: 'play', items: ['player', 'autorun', 'tprof', 'rndtest', 'htmlgame', 'renpy', 'ctrlcheck'] },
-  { id: 'team', ic: 'users', items: ['team', 'tasks', 'whodid', 'review'] },
+  { id: 'team', ic: 'users', items: ['team', 'tasks', 'whodid', 'review', 'aiexec'] },
 ];
 /** В каком разделе пункт «дома» ('' если ни в каком). Пункт, которого нет в видимом разделе, лежит в меню «Инструменты»: функции не пропадают, а переезжают. */
 const uiHome = id => { const g = UI_STRIP.find(x => x.items.includes(id)); return g ? g.id : ''; };
@@ -171,7 +171,7 @@ const UI_LVL = {
   layout: ['s'], mappdf: ['s'], notes: ['s'], texted: ['s'], docimport: ['s'], digest: ['s'], checks: ['s'], missingfiles: ['s'], htmlgame: ['s'], renpy: ['s'], player: ['s'], stats: ['s'],
   bible: ['p', 'text'], chron: ['p', 'text'], hotspots: ['p', 'text'], replicas: ['p', 'text'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], voicerec: ['p', 'text'], voicefresh: ['p', 'text'], litan: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
   varstates: ['p', 'analysis'], branchstats: ['p', 'analysis'], autorun: ['p', 'analysis'], tprof: ['p', 'analysis'], rndtest: ['p', 'analysis'], testlog: ['p', 'analysis'],
-  whoami: ['p', 'team'], tasks: ['p', 'team'], whodid: ['p', 'team'], notify: ['x'], review: ['p', 'team'], team: ['p', 'team'], translate: ['p', 'translate'], collab: ['x'], gui: ['s'],
+  whoami: ['p', 'team'], tasks: ['p', 'team'], whodid: ['p', 'team'], notify: ['x'], review: ['p', 'team'], aiexec: ['s'], team: ['p', 'team'], translate: ['p', 'translate'], collab: ['x'], gui: ['s'],
   ghopen: ['x'], snapshots: ['s'],
   'bar.theme': ['x'], 'bar.lang': ['x'], 'bar.layers': ['p'],
 };

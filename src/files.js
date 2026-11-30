@@ -57,7 +57,7 @@ async function blobGC() {
   const db = await blobOpen(); if (!db) return;
   try {
     const keys = await idbDo(db, 'readonly', st => st.getAllKeys());
-    for (const k of keys) if (!keep.has(k) && !/^(cbase|sbase|dbase|gbase)_/.test(String(k))) await idbDo(db, 'readwrite', st => st.delete(k));
+    for (const k of keys) if (!keep.has(k) && !/^(cbase|sbase|dbase|gbase|abase)_/.test(String(k))) await idbDo(db, 'readwrite', st => st.delete(k));
   } catch (e) { /* не страшно */ }
 }
 
