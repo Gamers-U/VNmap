@@ -712,7 +712,9 @@ class PlGame {
     opt = opt || {};
     this.prog = prog;
     this.images = new Map(prog.images);
-    this.persistent = Object.assign(Object.create(null), { endings: opt.persist || new Set(), vn_ach: opt.achPersist || new Set() });
+    this.persistent = Object.assign(Object.create(null), { endings: opt.persist || new Set(), vn_ach: opt.achPersist || new Set() }, opt.persistVars ? plClone(opt.persistVars) : null);   // persistVars: значения постоянных переменных из профиля тестирования
+    this.initVars = opt.initVars || null;                  // initVars: начальные значения из профиля поверх default (на сам проект не влияют)
+    this.notifyAll = !!opt.notifyAll;                      // notifyAll: reach_ending сообщает и о концовке, открытой заранее (автопрогон с профилем)
     this.endingsData = opt.endings || { list: [], rules: {} };
     this.achData = opt.ach || { list: [], all: [], cg: [] };
     this.maxSteps = opt.maxSteps || 200000;
@@ -729,7 +731,7 @@ class PlGame {
         music: { play: () => null, stop: () => null }, sound: { play: () => null, stop: () => null },
       },
       is_unlocked: key => { const r = G.endingsData.rules[key]; if (!r) return true; return r.pool.filter(k => G.persistent.endings.has(k)).length >= r.need; },
-      reach_ending: key => { if (!G.persistent.endings.has(key)) { G.persistent.endings.add(key); const e = G.endingsData.list.find(x => x.key === key); G.notices.push({ type: 'ending', key, text: e ? e.title : key }); } return null; },
+      reach_ending: key => { if (G.notifyAll || !G.persistent.endings.has(key)) { G.persistent.endings.add(key); const e = G.endingsData.list.find(x => x.key === key); G.notices.push({ type: 'ending', key, text: e ? e.title : key }); } return null; },
       vn_grant: key => {
         const a = G.achData.list.find(x => x.key === key);
         if (a && !G.persistent.vn_ach.has(key)) { G.persistent.vn_ach.add(key); G.notices.push({ type: 'ach', key, text: a.title }); }
@@ -762,6 +764,7 @@ class PlGame {
         plAssign(this.lhs(s.name), v, this);
       } catch (e) { this.warn('значение «' + s.name + '» не вычислено: ' + (e.message || e)); }
     }
+    if (this.initVars) for (const k of Object.keys(this.initVars)) this.vars[k] = plClone(this.initVars[k]);
   }
   /** Уже задано ли значение (для default): обычное имя или поле вроде persistent.x. */
   has(name) {

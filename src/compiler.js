@@ -584,7 +584,7 @@ function compileProject(over, blobSet) {
   }
   // перевод: файлы game/tl/<язык>/ и выбор языка
   if (tlOn) tlEmit(R, { info, opt, add, assetTarget, fixFonts: x => (x.indexOf('{font=') >= 0 ? x.replace(/\{font=([^{}]+)\}/g, (all, ref) => '{font=' + fontPathFor(ref.trim(), ref) + '}') : x) });
-  if (opt.includeSource) R.files.push({ path: 'source/' + slug(P.name) + '.vnmap.json', text: JSON.stringify(P, null, 1) });
+  if (opt.includeSource) R.files.push({ path: 'source/' + slug(P.name) + '.vnmap.json', text: JSON.stringify(opt.includeProfiles ? P : Object.assign({}, P, { tprofiles: [] }), null, 1) });      // профили тестирования в сборку не идут, пока автор сам не включит
 
   return finish();
 

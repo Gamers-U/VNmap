@@ -97,7 +97,8 @@ function bldReportView(st) {
     P.members.length ? sw('endingCredits', t('bld.opt.credits'), t('bld.opt.credits.h')) : null,
     P.tl.langs.length ? h('div', { class: 'opt-row' }, segmented(['draft', 'review', 'done'].map(k => ({ value: k, label: t('bld.tlmin.' + k) })), o.tlMin || 'draft', v => setOpt('tlMin', v)), h('div', { class: 'opt-t' }, h('div', {}, t('bld.opt.tlmin')), h('div', { class: 'hint' }, t('bld.opt.tlmin.h')))) : null,
     sw('extras', t('bld.opt.extras'), t('bld.opt.extras.h')),
-    sw('includeUnreachable', t('bld.opt.unreach'), t('bld.opt.unreach.h')), sw('includeDocs', t('bld.opt.docs')), sw('includeSource', t('bld.opt.src'))));
+    sw('includeUnreachable', t('bld.opt.unreach'), t('bld.opt.unreach.h')), sw('includeDocs', t('bld.opt.docs')), sw('includeSource', t('bld.opt.src')),
+    o.includeSource && (P.tprofiles || []).length ? sw('includeProfiles', t('bld.opt.prof'), t('bld.opt.prof.h')) : null));
   root.append(bldExtrasCard(R));
 
   /* отчёт */

@@ -141,6 +141,7 @@ function onProjectReplaced() {
   updateStatus(); updateUndoButtons();
   if (typeof mfAfterReplace === 'function') mfAfterReplace();
   if (typeof hsAfterReplace === 'function') hsAfterReplace();
+  if (typeof tpAfterReplace === 'function') tpAfterReplace();
   if (typeof aclAutoJoin === 'function') aclAutoJoin();
 }
 

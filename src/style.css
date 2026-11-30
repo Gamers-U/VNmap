@@ -1544,6 +1544,20 @@ body.win-moving{user-select:none;cursor:grabbing}body.win-moving iframe{pointer-
 .pl-vk{flex:1;min-width:0;font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis}
 .pl-vv{max-width:55%;font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .pl-vv:hover{border-color:var(--accent)}
+.pl-vv.static{cursor:default}.pl-vv.static:hover{border-color:var(--border)}
+/* профили тестирования */
+.tp-m .bb-sec .bs-hint{margin-top:0}
+.tp-m .bb-right>*{flex:none}.tp-m .bb-right textarea{min-height:58px;resize:vertical}
+.tp-vars{display:flex;flex-direction:column;gap:6px}
+.tp-vr{display:grid;grid-template-columns:minmax(120px,1fr) minmax(130px,200px) minmax(80px,auto) 28px;gap:8px;align-items:center;padding:4px 8px;border-radius:9px;background:var(--surface2)}
+.tp-vn{display:flex;align-items:center;gap:6px;min-width:0;font-family:var(--mono);font-size:12.5px}.tp-vn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-vp{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-val{width:100%;min-width:0}.tp-valbox{display:block;min-width:0}
+.tp-chk{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow:auto}
+.tp-ck{display:flex;align-items:center;gap:8px;min-height:28px;padding:2px 6px;border-radius:8px;cursor:pointer}.tp-ck:hover{background:var(--hover)}.tp-ck.gone{opacity:.6}
+.tp-all{display:inline-flex;gap:6px;margin-left:8px;text-transform:none;letter-spacing:0}
+.tp-log{display:flex;flex-direction:column;gap:3px;font-size:12px}.tp-lr{padding:3px 6px;border-radius:6px;background:var(--surface2);line-height:1.4}
+@media (max-width:760px){.tp-vr{grid-template-columns:1fr 1fr 28px}.tp-vp{display:none}}
 .pl-sec{margin-top:8px;font-weight:600;color:var(--text2);font-size:12px}
 .pl-opt{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text2);margin-top:6px}
 .pl-h{font-size:12.5px;padding:4px 2px;border-bottom:1px solid var(--border);line-height:1.45}

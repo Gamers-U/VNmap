@@ -67,12 +67,15 @@ const PL_HL = { yellow: '#ffe066', green: '#8ce99a', blue: '#74c0fc', pink: '#fa
 async function openPlayer(opts) {
   opts = opts || {};
   closePopover();
-  if (PLAY && !PLAY.m.closed) { if (opts.fromNode) plStartNode(PLAY, opts.fromNode); return; }
+  if (PLAY && !PLAY.m.closed) {
+    if (opts.profile !== undefined && (opts.profile || '') !== (PLAY.opts.profile || '')) PLAY.m.close();       // другой профиль: запускаем плеер заново
+    else { if (opts.fromNode) plStartNode(PLAY, opts.fromNode); return; }
+  }
   flushHistory();
-  const st = PLAY = { opts, urls: new Map(), binMap: new Map(), ev: null, typing: null, timers: new Set(), auto: false, skip: false, layerEls: new Map(), layerSig: '', mus: null, musFile: '', sfx: [], read: 0, prevVars: {}, gen: 0 };
+  const st = PLAY = { opts, urls: new Map(), binMap: new Map(), ev: null, typing: null, timers: new Set(), auto: false, skip: false, layerEls: new Map(), layerSig: '', mus: null, musFile: '', sfx: [], read: 0, prevVars: {}, gen: 0, profile: opts.profile ? tpById(opts.profile) : null };
   st.m = openModal({
     cls: 'play-m', dismiss: false,
-    onClose: () => { lgFinish(st); plCleanup(st); if (PLAY === st) PLAY = null; if (isGame()) setTimeout(gameAfter, 40); },
+    onClose: () => { lgFinish(st); tpKeep(st.profile, st.g, st.store); plCleanup(st); if (PLAY === st) PLAY = null; if (isGame()) setTimeout(gameAfter, 40); },
     build: m => plBuild(st, m)
   });
   const key = e => plKey(st, e);
@@ -108,11 +111,17 @@ async function plCompile(st) {
   const files = R.files.filter(f => /\.rpy$/.test(f.path) && !/^game\/tl\//.test(f.path));
   try { st.prog = plParseScript(files); } catch (e) { return plFatal(st, t('pl.err', e && e.message || e)); }
   const pk = P.name || 'project';
-  st.persist = PL_ENDINGS[pk] || (PL_ENDINGS[pk] = new Set());
-  st.achSet = PL_ACH[pk] || (PL_ACH[pk] = new Set());
-  st.g = new PlGame(st.prog, { endings: R.endingsData, persist: st.persist, ach: R.achData, achPersist: st.achSet });
-  st.g.onLabel = lbl => lgLabel(st, lbl);
+  if (st.profile) { st.store = tpStore(st.profile); st.persist = st.store.endings; st.achSet = st.store.ach; }       // у профиля свои концовки и достижения: общие не трогаем
+  else { st.persist = PL_ENDINGS[pk] || (PL_ENDINGS[pk] = new Set()); st.achSet = PL_ACH[pk] || (PL_ACH[pk] = new Set()); }
+  st.g = new PlGame(st.prog, Object.assign({ endings: R.endingsData, persist: st.persist, ach: R.achData, achPersist: st.achSet }, st.profile ? tpGameOpts(st.profile, st.store) : {}));
+  st.g.onLabel = lbl => {
+    lgLabel(st, lbl);
+    const hit = st.byLabel.get(lbl);
+    if (hit && !hit.f) st.entry = { nid: hit.b.id, vars: plClone(st.g.vars) };         // значения на входе в блок: из них получается профиль «из прохождения»
+    if (!st.lastVars) tpRunBegin(st);
+  };
   st.prog.warns.forEach(w => st.g.warn(w));
+  tpIntro(st);
   st.body.classList.remove('busy');
   const fromNode = st.opts.fromNode;
   if (fromNode) plStartNode(st, fromNode); else plRestart(st);
@@ -122,7 +131,10 @@ function plFatal(st, text) {
   st.body.classList.remove('busy');
   st.stage.replaceChildren(h('div', { class: 'pl-fatal' }, icon('alert', 22), h('div', text)));
 }
-function plRestart(st) { st.startNid = ''; lgBegin(st); plClearTimers(st); st.read = 0; st.layerSig = ''; st.layerEls.clear(); st.scene.replaceChildren(st.fade); st.prevVars = {}; plShow(st, st.g.begin('start')); }
+function plRestart(st) {
+  const sp = st.profile ? tpStartOf(st.R.blockLabels, st.profile) : null;
+  if (sp && sp.label) { st.startNid = sp.b.id; return plStartLabel(st, sp.label, ''); }               // у профиля свой старт
+  st.startNid = ''; st.lastVars = null; st.entry = null; lgBegin(st); plClearTimers(st); st.read = 0; st.layerSig = ''; st.layerEls.clear(); st.scene.replaceChildren(st.fade); st.prevVars = {}; plShow(st, st.g.begin('start')); }
 function plStartNode(st, nid) {
   const b = (st.R.blockLabels || []).find(x => x.id === nid);
   if (!b) { toast(t('pl.nodef', (nodeById(nid) || {}).title || '?'), 4200); return; }
@@ -130,7 +142,7 @@ function plStartNode(st, nid) {
   plStartLabel(st, b.label, b.title);
 }
 function plStartLabel(st, label, title) {
-  lgBegin(st); plClearTimers(st); st.read = 0; st.layerSig = ''; st.layerEls.clear(); st.scene.replaceChildren(st.fade); st.prevVars = {};
+  st.lastVars = null; st.entry = null; lgBegin(st); plClearTimers(st); st.read = 0; st.layerSig = ''; st.layerEls.clear(); st.scene.replaceChildren(st.fade); st.prevVars = {};
   if (title) toast(t('pl.start.at', title), 2200);
   plShow(st, st.g.begin(label));
 }
@@ -197,7 +209,7 @@ function plBuild(st, m) {
   const G = isGame();
   const gameBtns = G ? [h('button', { class: 'btn', id: 'pl-note', 'data-tip': t('gm.note.tip'), onclick: () => gmNote(st) }, icon('note', 15), h('span', t('gm.note'))),
     h('button', { class: 'btn', id: 'pl-savelog', 'data-tip': t('gm.save.tip'), onclick: () => gmSaveLog(st) }, icon('save', 15), h('span', t('gm.save')))] : [];
-  const head = h('div', { class: 'm-head pl-head' }, h('div', { class: 'm-title' }, icon('play', 16), G ? (GAME.title || t('pl.title')) : t('pl.title')), G ? null : st.where, G ? null : st.openBtn, h('div', { class: 'grow' }), ...gameBtns, G ? null : fromBtn, G ? null : plRenpyBtn(st),
+  const head = h('div', { class: 'm-head pl-head' }, h('div', { class: 'm-title' }, icon('play', 16), G ? (GAME.title || t('pl.title')) : t('pl.title')), G ? null : st.where, G ? null : st.openBtn, h('div', { class: 'grow' }), ...gameBtns, G ? null : fromBtn, G ? null : tpPlayerBtn(st), G ? null : plRenpyBtn(st),
     h('button', { class: 'btn icon', 'data-tip': t('c.close') + ' (Esc)', onclick: () => m.close() }, icon('x', 18)));
   if (!G && typeof satHeadBtn === 'function') satHeadBtn(m, head, 'player');
   st.body = h('div', { class: 'pl busy' }, head, h('div', { class: 'pl-main' }, h('div', { class: 'pl-center-col' }, h('div', { class: 'pl-stagewrap' }, st.stage), bar), st.side));
@@ -257,6 +269,7 @@ function plChoose(st, idx) { const it = st.ev && st.ev.items && st.ev.items.find
 function plShow(st, ev, silent) {
   if (st.dead || !ev) return;
   st.ev = ev;
+  tpTrack(st, silent);
   plSync(st, ev);
   plWhere(st, ev.label);
   for (const n of ev.notices || []) {
@@ -453,7 +466,7 @@ async function plSfx(st, f) {
 }
 
 /* ---------- боковая панель ---------- */
-const PL_TABS = ['vars', 'hist', 'warn'];
+const PL_TABS = ['vars', 'chg', 'hist', 'warn'];
 function plTabs(st) {
   const ps = plPS();
   st.tabsEl.replaceChildren(...PL_TABS.map(k => h('button', { class: 'pl-tab' + (ps.tab === k ? ' on' : ''), 'data-k': k, onclick: () => { ps.tab = k; saveSettings(); plTabs(st); plSide(st); } },
@@ -482,6 +495,8 @@ function plSide(st) {
     body.append(h('div', { class: 'pl-sec' }, total ? t('pl.endings', st.persist.size, total) : ''),
       total ? h('button', { class: 'btn', onclick: () => { st.persist.clear(); st.achSet.clear(); toast(t('pl.endings.reset.done'), 1800); plSide(st); } }, t('pl.endings.reset')) : null,
       h('label', { class: 'pl-opt' }, h('input', { type: 'checkbox', checked: ps.locked, onchange: ev => { ps.locked = ev.target.checked; saveSettings(); if (st.ev && st.ev.type === 'menu') plShow(st, st.ev, true); } }), t('pl.opt.locked')));
+  } else if (ps.tab === 'chg') {
+    tpChgPane(st, body);
   } else if (ps.tab === 'hist') {
     const items = g.log.slice(-200);
     if (!items.length) body.append(h('div', { class: 'empty' }, t('pl.nolog')));

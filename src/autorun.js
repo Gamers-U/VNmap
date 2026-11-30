@@ -42,7 +42,7 @@ Object.assign(D, {
 
 TOOL_ITEMS.push({ id: 'autorun', group: 'play', ic: 'fastfwd', key: 'ar.btn', kw: 'autorun auto run time duration speed route fastest voice playthrough автопрогон время длительность путь озвучка скорость самый быстрый', run: () => openAutorun() });
 
-const AR_DEF = { line: 1.5, choice: 4, pause: 1, voice: true, limit: 12000 };
+const AR_DEF = { line: 1.5, choice: 4, pause: 1, voice: true, limit: 12000, prof: '' };
 const arCfg = () => { if (!S.autorun || typeof S.autorun !== 'object') S.autorun = {}; for (const k in AR_DEF) if (S.autorun[k] === undefined) S.autorun[k] = AR_DEF[k]; return S.autorun; };
 const AR_VOICE = new Map();                  // bid -> секунды (или 0, если не прочиталась)
 let AR_LAST = null;                          // последний расчёт: { ver, cfg, res }
@@ -119,7 +119,11 @@ async function arCompute(cfg, ui) {
   if (cfg.voice) voice = await arVoiceDurations(R, prog, binMap, (d, n) => ui.status(t('ar.voice.load', d, n)));
   const vd = f => voice.map.get(f) || 0;
 
-  const g = new PlGame(prog, { endings: R.endingsData, persist: new Set(), maxSteps: 50000 });
+  const prof = cfg.prof ? tpById(cfg.prof) : null;              // профиль тестирования: стартовый блок, значения, открытые концовки
+  const pst = prof ? { endings: new Set(prof.endings), ach: new Set(prof.ach), pers: Object.assign({}, prof.pers) } : null;
+  const pstart = prof ? tpStartOf(R.blockLabels, prof) : null;
+  const g = new PlGame(prog, Object.assign({ endings: R.endingsData, persist: new Set(), maxSteps: 50000 }, prof ? Object.assign(tpGameOpts(prof, pst), { notifyAll: true }) : {}));
+  const resetEnd = () => { g.persistent.endings.clear(); if (prof) for (const k of prof.endings) g.persistent.endings.add(k); };     // концовки считаются заново на каждой ветке, открытые профилем остаются
   const bodyIds = new WeakMap(); let bodyN = 0;
   const bid = b => { let x = bodyIds.get(b); if (!x) { x = ++bodyN; bodyIds.set(b, x); } return x; };
   const keyOf = () => {
@@ -138,7 +142,7 @@ async function arCompute(cfg, ui) {
     let guard = 0;
     while (ev && (ev.type === 'say' || ev.type === 'pause') && ++guard < 100000) {
       curT += arSecs(ev, cfg, vd);
-      g.hist.length = 0; g.log.length = 0; g.persistent.endings.clear();
+      g.hist.length = 0; g.log.length = 0; resetEnd();
       ev = g.advance();
     }
     return ev;
@@ -162,7 +166,7 @@ async function arCompute(cfg, ui) {
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (; ;) { let l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && heap[l].t < heap[m].t) m = l; if (r < heap.length && heap[r].t < heap[m].t) m = r; if (m === i) break;[heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
 
   curT = 0; curNode = null; curVia = null;
-  const first = g.begin('start');
+  const first = g.begin(pstart && pstart.label ? pstart.label : 'start');
   const startEv = walk(first);
   const baseVars = arScalars(g.vars);
   place(startEv, null, null);
@@ -176,7 +180,7 @@ async function arCompute(cfg, ui) {
     if (++checked > cfg.limit) { truncated = true; break; }
     for (const it of n.ev.items) {
       if (!it.ok) continue;
-      g.restore(n.snap); g.pend = n.ev; g.persistent.endings.clear();
+      g.restore(n.snap); g.pend = n.ev; resetEnd();
       curT = n.t; curNode = n; curVia = it.text;
       const ev = walk(g.choose(it.idx));
       place(ev, n, it.text);
@@ -215,7 +219,8 @@ async function arCompute(cfg, ui) {
   }
   endRows.sort((a, b) => a.t - b.t);
   const labelTitle = label => { const b = byLabel.get(label), nd = b ? nodeById(b.id) : null; return nd ? bsTitle(nd) : ''; };
-  return { blocks, nTotal, endRows, checked, truncated, voice, errors, warns: g.warns.slice(0, 6), steps: nodeRoute, startAt: R.start, baseVars, labelTitle, endingsList: (R.endingsData && R.endingsData.list) || [] };
+  const profile = prof ? { name: tpName(prof), mid: !!(pstart && pstart.label), start: pstart && pstart.label ? pstart.title : '' } : null;
+  return { profile, blocks, nTotal, endRows, checked, truncated, voice, errors, warns: g.warns.slice(0, 6), steps: nodeRoute, startAt: R.start, baseVars, labelTitle, endingsList: (R.endingsData && R.endingsData.list) || [] };
 }
 
 function openAutorun() {
@@ -244,6 +249,7 @@ function openAutorun() {
           field(t('ar.set.choice'), num('choice', 0, 120, 1, t('ar.set.choice')), t('ar.set.sec')), field(t('ar.set.pause'), num('pause', 0, 20, 0.5, t('ar.set.pause')), t('ar.set.sec')),
           field(t('ar.set.limit'), num('limit', 500, 100000, 500, t('ar.set.limit')), '', t('ar.set.limit.t'))),
         h('label', { class: 'ar-chk' }, voice, h('span', t('ar.set.voice'))),
+        tpList().length || cfg.prof ? field(t('tp.ar.f'), cbSelect([['', t('tp.ar.none')], ...tpList().map(p => [p.id, tpName(p)])], tpById(cfg.prof) ? cfg.prof : '', v => { cfg.prof = v; saveSettings(); }, 'ar-prof')) : null,
         h('div', { class: 'row-actions left' }, goBtn, status));
 
       const routeBox = (r, row) => {
@@ -280,9 +286,10 @@ function openAutorun() {
         cards.append(card('', t('ar.c.states'), fmtNum(r.checked)));
         cards.append(card('', t('ar.c.voice'), r.voice.total ? t('ar.c.voice.v', r.voice.found, r.voice.total) : (cfg.voice ? t('ar.c.voice.no') : t('ar.c.voice.off'))));
         body.append(cards);
+        if (r.profile) body.append(h('div', { class: 'bs-hint', id: 'ar-prof-note' }, icon('info', 15), t('tp.ar.used', r.profile.name, r.profile.mid ? t('tp.pl.s.b', r.profile.start) : t('tp.pl.s.g')) + (r.profile.mid ? ' ' + t('tp.ar.mid') : '')));
         if (r.truncated) body.append(h('div', { class: 'bs-hint warn' }, icon('alert', 15), t('ar.trunc', fmtNum(shown.cfg.limit))));
         if (r.warns.length) body.append(h('div', { class: 'bs-hint' }, icon('info', 15), t('ar.warn', r.warns.join('; '))));
-        if (lost.length) body.append(h('div', { class: 'bs-hint warn' }, icon('alert', 15), h('span', {}, t('ar.lost', lost.map(b => b.title).join(', ')), ' ',
+        if (lost.length && !(r.profile && r.profile.mid)) body.append(h('div', { class: 'bs-hint warn' }, icon('alert', 15), h('span', {}, t('ar.lost', lost.map(b => b.title).join(', ')), ' ',
           h('button', { class: 'btn sm', onclick: () => showMap(lost.map(b => b.id)) }, t('ar.lost.map')))));
         const rowEl = (row, kind) => {
           const open = { v: false };
