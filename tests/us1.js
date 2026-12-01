@@ -139,7 +139,7 @@ const { launch, ok, done } = require('./lib');
   ok(await ev(() => barPinned('zz2') && !barPinned('zz1')), 'подготовка: zz2 закреплена, zz1 нет');
   await ev(() => openUsage());
   await page.waitForSelector('.use-m #use-list');
-  const rows = await ev(() => [...document.querySelectorAll('#use-list .use-row')].map(r => ({ k: r.dataset.key, n: r.querySelector('.use-n').textContent, name: r.querySelector('.use-name b').textContent, badges: [...r.querySelectorAll('.use-badge')].map(b => b.className.replace('use-badge ', '')), pin: !!r.querySelector('[data-pin]'), tag: r.querySelector('.use-tag').textContent })));
+  const rows = await ev(() => [...document.querySelectorAll('#use-list .uwn-row')].map(r => ({ k: r.dataset.key, n: r.querySelector('.use-n').textContent, name: r.querySelector('.use-name b').textContent, badges: [...r.querySelectorAll('.use-badge')].map(b => b.className.replace('use-badge ', '')), pin: !!r.querySelector('[data-pin]'), tag: r.querySelector('.use-tag').textContent })));
   ok(rows.length === 4 && rows[0].k === 'tool:zz1' && rows[0].n === '12×', 'четыре строки, первая самая частая: 12×', rows.map(r => r.k + ' ' + r.n));
   ok(rows[0].badges.includes('often') && rows[0].pin, 'у частой функции без кнопки на панели пометка «часто, а на панели нет» и кнопка закрепления', rows[0]);
   const r2 = rows.find(r => r.k === 'tool:zz2');
@@ -147,11 +147,11 @@ const { launch, ok, done } = require('./lib');
   ok(rows.find(r => r.k === 'bar:zz-bar').pin === false && rows.find(r => r.k === 'bar:zz-bar').tag === 'кнопка панели', 'у кнопки панели нет кнопки закрепления, вид подписан');
   ok(/С \d.*записано нажатий: 19, разных функций и кнопок: 4/.test(await ev(() => document.getElementById('use-sum').textContent)), 'итог: 19 нажатий, 4 записи', await ev(() => document.getElementById('use-sum').textContent));
   // закрепить из экрана
-  await page.click('#use-list .use-row[data-key="tool:zz1"] [data-pin]');
+  await page.click('#use-list .uwn-row[data-key="tool:zz1"] [data-pin]');
   await page.waitForTimeout(250);
   ok(await ev(() => barPinned('zz1')), '«Закрепить на панели» закрепляет функцию');
-  ok(await ev(() => !document.querySelector('.use-row[data-key="tool:zz1"] .use-badge.often') && /Открепить/.test(document.querySelector('.use-row[data-key="tool:zz1"] [data-pin]').textContent)), 'после закрепления пометка ушла, кнопка «Открепить»');
-  await page.click('#use-list .use-row[data-key="tool:zz2"] [data-pin]');
+  ok(await ev(() => !document.querySelector('.uwn-row[data-key="tool:zz1"] .use-badge.often') && /Открепить/.test(document.querySelector('.uwn-row[data-key="tool:zz1"] [data-pin]').textContent)), 'после закрепления пометка ушла, кнопка «Открепить»');
+  await page.click('#use-list .uwn-row[data-key="tool:zz2"] [data-pin]');
   await page.waitForTimeout(250);
   ok(await ev(() => !barPinned('zz2')), '«Открепить» убирает с панели');
   // ни разу не открывали

@@ -123,7 +123,7 @@ function openUsage() {
       if (!barPinned(it.id) && x.n >= USE_OFTEN) badges.push(h('span', { class: 'use-badge often' }, t('use.b.often')));
       if (barPinned(it.id) && stale) badges.push(h('span', { class: 'use-badge stale' }, t('use.b.stale')));
     }
-    return h('div', { class: 'use-row', 'data-key': x.key },
+    return h('div', { class: 'uwn-row', 'data-key': x.key },
       h('div', { class: 'use-name' }, h('b', useLabel(x)), h('span', { class: 'use-tag' }, useKindName(x.kind)), ...badges),
       h('div', { class: 'use-bar' }, h('i', { style: { width: Math.max(2, Math.round(x.n / max * 100)) + '%' } })),
       h('div', { class: 'use-n' }, t('use.n', x.n)),
