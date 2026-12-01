@@ -91,7 +91,9 @@ function mlFixInterp(line, known) {
 /** Имена, которые в условиях и «$» всегда есть: встроенные Python, модули и объекты Ren'Py. */
 const ML_PY_OK = new Set(['abs', 'all', 'any', 'ascii', 'bin', 'bool', 'bytearray', 'bytes', 'callable', 'chr', 'dict', 'dir', 'divmod', 'enumerate', 'eval', 'filter', 'float', 'format', 'frozenset', 'getattr', 'hasattr', 'hash', 'hex', 'id', 'int', 'isinstance', 'issubclass', 'iter', 'len', 'list', 'map', 'max', 'min', 'next', 'object', 'oct', 'ord', 'pow', 'print', 'range', 'repr', 'reversed', 'round', 'set', 'setattr', 'slice', 'sorted', 'str', 'sum', 'tuple', 'type', 'vars', 'zip', 'classmethod', 'staticmethod', 'property', 'super', 'memoryview', 'complex', 'compile', 'exec', 'globals', 'locals', 'input', 'open', 'delattr', 'help', 'breakpoint', 'unicode', 'xrange', 'long', 'basestring', 'unichr', 'reduce', 'cmp',
   'renpy', 'config', 'gui', 'persistent', 'store', 'preferences', 'menu', 'quick_menu', 'main_menu', 'ui', 'im', 'layout', 'theme', 'style', 'build', 'audio', 'achievement', 'director', 'iap', 'bubble', 'anim', 'gamepad', 'updater', 'narrator', 'adv', 'nvl', 'extend', 'centered', 'vcentered', 'nvl_narrator', 'nvl_menu', 'nvl_erase', 'nvl_show', 'nvl_hide', 'nvl_clear', 'nvl_list', 'nvl_variant', 'nvl_window', 'say',
-  'random', 'math', 'time', 'os', 'sys', 're', 'json', 'datetime', 'collections', 'itertools', 'functools', 'copy', 'string', 'self', 'cls']);
+  'random', 'math', 'time', 'os', 'sys', 're', 'json', 'datetime', 'collections', 'itertools', 'functools', 'copy', 'string', 'self', 'cls',
+  /* имена, которые Ren'Py сам заводит до игры (список из renpy/common/00library.rpy): переходы, позиции */
+  ...('alt blinds center default_transition dissolve ease easeinbottom easeinleft easeinright easeintop easeoutbottom easeoutleft easeoutright easeouttop fade hpunch irisin irisout left mouse_visible move moveinbottom moveinleft moveinright moveintop moveoutbottom moveoutleft moveoutright moveouttop name_only nvl_variant offscreenleft offscreenright pixellate pushdown pushleft pushright pushup right save_name slideawaydown slideawayleft slideawayright slideawayup slidedown slideleft slideright slideup squares suppress_overlay sv top topleft topright truecenter vpunch wipedown wipeleft wiperight wipeup zoomin zoominout zoomout').split(' ')]);
 const ML_PY_KW = new Set(['and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'None', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield', 'True', 'False']);
 const ML_ID = '[\\p{L}_][\\p{L}\\p{N}_]*';
 const ML_RE_DEF_HINT = /=|\bfor\b|\bas\b|\bimport\b|\bdef\b|\blabel\b|\blambda\b|\bglobal\b/;
@@ -109,13 +111,24 @@ function mlNames(code) {
 }
 function mlIdsIn(text) { return String(text).match(ML_RE_ID) || []; }
 
+/** Имена параметров из текста между скобками def/label: «a, b=(1, 2), *args, c=f(x, y)» → a, b, args, c (запятые внутри скобок не делят). */
+function mlParamNames(txt) {
+  const out = []; let depth = 0, cur = '';
+  const flush = () => { const m = new RegExp('^\\s*\\**\\s*(' + ML_ID + ')', 'u').exec(cur); if (m) out.push(m[1]); cur = ''; };
+  for (const ch of txt) {
+    if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) flush(); else cur += ch;
+  }
+  flush();
+  return out;
+}
 /** Всё, что где-то в проекте задаётся: присваивания, «for … in», «as», «import», параметры «def»/«lambda»/«label», «global», «:=». lists — массивы строк (главы и свой код). */
 function mlDefined(lists, known) {
   const set = new Set(known || []);
   const addAll = t => { for (const n of mlIdsIn(t)) if (!ML_PY_KW.has(n)) set.add(n); };
   const reAsg = new RegExp('^\\s*(?:\\$\\s*)?(' + ML_ID + '(?:\\s*,\\s*' + ML_ID + ')*)\\s*=(?!=)', 'u');
-  for (const lines of lists) for (const raw of lines) {
-    const l = String(raw);
+  for (const lines of lists) for (let li = 0; li < lines.length; li++) {
+    const l = String(lines[li]);
     if (!ML_RE_DEF_HINT.test(l) || /^\s*#/.test(l)) continue;                       // быстрый отсев: в большинстве строк (реплики) нечего искать
     let m;
     if ((m = reAsg.exec(l))) addAll(m[1]);
@@ -123,7 +136,17 @@ function mlDefined(lists, known) {
     for (const x of l.matchAll(new RegExp('\\bas\\s+(' + ML_ID + ')', 'gu'))) set.add(x[1]);
     if ((m = /^\s*(?:\$\s*)?import\s+(.+)$/.exec(l))) for (const part of m[1].split(',')) { const q = part.trim().split(/\s+as\s+/); if (q[1]) addAll(q[1]); else addAll(q[0].split('.')[0]); }
     if ((m = /^\s*from\s+\S+\s+import\s+(.+)$/.exec(l))) addAll(m[1].replace(/\bas\b/g, ' '));
-    if ((m = /\b(?:def|label)\s+[\p{L}_.][\p{L}\p{N}_.]*\s*\(([^)]*)\)/u.exec(l))) addAll(m[1].replace(/=[^,]*/g, ''));
+    if ((m = /\b(?:def|label)\s+[\p{L}_.][\p{L}\p{N}_.]*\s*\(/u.exec(l))) {            // параметры: скобки в значениях и подпись на нескольких строках
+      let txt = l.slice(m.index + m[0].length), depth = 1, buf = '', done = false;
+      for (let n = 0; n < 12 && !done; n++) {
+        for (let c = 0; c < txt.length; c++) { const ch = txt[c]; if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch) && --depth === 0) { buf += txt.slice(0, c); done = true; break; } }
+        if (done) break;
+        buf += txt + ' ';
+        if (li + n + 1 >= lines.length) break;
+        txt = String(lines[li + n + 1]);
+      }
+      for (const nm of mlParamNames(buf)) set.add(nm);
+    }
     if ((m = /\blambda\s+([^:]*):/.exec(l))) addAll(m[1].replace(/=[^,]*/g, ''));
     if ((m = /^\s*global\s+(.+)$/.exec(l))) addAll(m[1]);
     for (const x of l.matchAll(new RegExp('(' + ML_ID + ')\\s*:=', 'gu'))) set.add(x[1]);
@@ -174,6 +197,7 @@ function mlScan(lines) {
       if (c === '"' || c === "'") {
         if (line.substr(k, 3) === c.repeat(3)) {              // тройная кавычка (docstring, многострочный python)
           const end = line.indexOf(c.repeat(3), k + 3);
+          r.tri = true;                                      // строка с тройной кавычкой: реплика или комментарий-описание, не «неизвестная команда» (1.7.61)
           if (end < 0) { tri = { q: c.repeat(3), line: li }; r.code += '""'; k = line.length; break; }
           r.code += '""'; k = end + 3; continue;
         }
@@ -349,12 +373,21 @@ function mlLint(lines, known, defd) {
   const stack = [];                                        // уровни отступов
   let prev = null, foreign = -1, open = null, openAt = null, fst = '';       // fst: незакрытые скобки внутри чужого блока (python, ATL)
   const sib = {};                                          // отступ → { w: первое слово последней команды на этом уровне, line: её строка }
+  /* команда из нескольких строк (скобки или «\» в конце строки) собрана целиком: двоеточие и блок проверяем по всей команде (1.7.61) */
+  const finishOpen = o => {
+    const full = o.code.trim(), ec = /:\s*$/.test(full);
+    if (['if', 'elif', 'while', 'else', 'menu', 'label'].includes(o.first) && !ec) add(o.r, 'colon', 'error', { extra: o.first });
+    if (ec && prev && prev.r === o.r) {
+      if (o.first === 'python' || (o.first === 'init' && /python|:$/.test(full)) || ML_FOREIGN.has(o.first) || ML_ATL.has(o.first)) { foreign = o.ind; fst = ''; }
+      prev.opener = true;
+    }
+  };
   for (const r of recs) {
     const raw = r.raw;
     for (const f of r.find) add(r, f.code, f.code === 'unclosed' ? 'error' : 'warn');
     if (r.skip && r.tclose && open) {                                           // конец тройной кавычки внутри скобок: _(""" ... """)
       const bal = mlBalance(open.code + ' ' + r.code);
-      if (bal.bad) { add(r, 'paren', 'error'); open = null; } else if (!bal.open) open = null; else open.code += ' ' + r.code;
+      if (bal.bad) { add(r, 'paren', 'error'); open = null; } else if (!bal.open) { finishOpen(open); open = null; } else open.code += ' ' + r.code;
       continue;
     }
     if (r.skip || r.comment) continue;
@@ -364,10 +397,11 @@ function mlLint(lines, known, defd) {
     if (ML_RE_CURLY.test(r.code)) add(r, 'curly', 'error', { fix: mlFixCurly(raw) !== null ? mlFixCurly : null });
     /* продолжение строки в скобках: отступы не проверяем */
     if (open) {
-      const bal = mlBalance(open.code + ' ' + code);
-      open.code += ' ' + code;
+      const bsl = /\\\s*$/.test(code), body = bsl ? code.replace(/\\\s*$/, '') : code;
+      const bal = mlBalance(open.code + ' ' + body);
+      open.code += ' ' + body;
       if (bal.bad) { add(r, 'paren', 'error'); open = null; }
-      else if (!bal.open) open = null;
+      else if (!bal.open && !bsl) { finishOpen(open); open = null; }
       continue;
     }
     /* внутри чужого языка (python, screen, transform…) отступы и ключевые слова не проверяем */
@@ -401,13 +435,13 @@ function mlLint(lines, known, defd) {
     { const pv = sib[ind]; if (pv && (pv.w === 'jump' || pv.w === 'return') && first !== 'label' && first !== 'else' && first !== 'elif' && !ML_FOREIGN.has(first)) add(r, 'dead', 'warn', { arg: pv.w, near: pv.line }); }
     sib[ind] = { w: first, line: r.i + 1 };
     const endsColon = /:\s*$/.test(code);
-    const b = mlBalance(code);
+    const bs = /\\\s*$/.test(code), b = mlBalance(code);
     if (b.bad) add(r, 'paren', 'error');
-    else if (b.open) { open = { code, r }; }
+    else if (b.open || bs) { open = { code: bs ? code.replace(/\\\s*$/, '') : code, r, first, ind }; }
     let opener = false;
     if (first === 'python' || (first === 'init' && /python|:$/.test(code)) || (ML_FOREIGN.has(first) || ML_ATL.has(first)) && endsColon) { if (endsColon) { foreign = ind; fst = ''; opener = true; } }
     else if (['if', 'elif', 'while', 'else', 'menu', 'label'].includes(first)) {
-      if (!endsColon && !b.open) add(r, 'colon', 'error', { extra: first });
+      if (!endsColon && !b.open && !bs) add(r, 'colon', 'error', { extra: first });
       opener = endsColon;
       if ((first === 'if' || first === 'elif' || first === 'while') && endsColon) { const cond = code.replace(/^\w+/, '').replace(/:\s*$/, ''); if (mlLoneEq(cond)) add(r, 'eq', 'error'); }
     } else if (/^""/.test(code) && endsColon) opener = true;                  // пункт выбора
@@ -416,7 +450,7 @@ function mlLint(lines, known, defd) {
     /* текст реплик */
     if (mlSayLike(code)) for (const s of r.strs) for (const x of mlText(s.text)) add(r, x.code, x.code === 'tagmis' || x.code === 'brace' ? 'error' : 'warn', { arg: x.arg });
     if (mlSayLike(code) && !r.find.length && r.strs.length >= 2 && mlInnerQuote(code)) add(r, 'inq', 'error', { fix: mlFixInq(raw) !== null ? mlFixInq : null });   // прямые кавычки внутри реплики
-    if (known && mlSayLike(code)) for (const s of r.strs) for (const x of mlInterps(s.text)) if (mlUnknownName(x.name, known)) add(r, 'interp', 'warn', { arg: x.name, fix: l => mlFixInterp(l, known) });   // подстановка [имя] без такого имени: NameError в игре
+    if (known && mlSayLike(code)) { const kn = defd || known; for (const s of r.strs) for (const x of mlInterps(s.text)) if (mlUnknownName(x.name, kn)) add(r, 'interp', 'warn', { arg: x.name, fix: l => mlFixInterp(l, kn) }); }   // подстановка [имя] без такого имени: NameError в игре
     if (defd && !b.open) {                                    // имя не задано нигде в проекте: опечатка в условии или в «$»
       let expr = null;
       if (['if', 'elif', 'while'].includes(first) && endsColon) expr = code.replace(/^\w+/, '').replace(/:\s*$/, '');
@@ -425,15 +459,15 @@ function mlLint(lines, known, defd) {
       if (expr) { const bad = mlUndefined(expr, defd); if (bad.length) add(r, 'undef', 'warn', { arg: bad[0], near: mlNear(bad[0], defd) }); }
     }
     /* неизвестная команда */
-    if (foreign < 0 && !r.strs.length && !r.find.length && first && !ML_KEYWORDS.has(first) && code[0] !== '$' && code[0] !== '@' && !opener && !b.open && ind >= 0) {
+    if (foreign < 0 && !r.strs.length && !r.tri && !r.find.length && first && !ML_KEYWORDS.has(first) && !(first === 'set' && prev && /^(?:menu|with|set)$/.test(prev.w)) && code[0] !== '$' && code[0] !== '@' && !opener && !b.open && ind >= 0) {
       const asg = mlFixDollar(raw);
       if (asg) add(r, 'dollar', 'warn', { fix: mlFixDollar });
       else if (!/^[A-Za-z_][\w.]*\s*\(/.test(code)) add(r, 'unknown', 'warn');
-    } else if (!first && !r.strs.length && !r.find.length && code[0] !== '$' && code[0] !== '@' && /^[^\s#]/.test(code) && !b.open && foreign < 0 && !/^[-+*\/=<>!(){}\[\]:,.\d]/.test(code)) add(r, 'unknown', 'warn');
+    } else if (!first && !r.strs.length && !r.tri && !r.find.length && code[0] !== '$' && code[0] !== '@' && /^[^\s#]/.test(code) && !b.open && foreign < 0 && !/^[-+*\/=<>!(){}\[\]:,.\d]/.test(code)) add(r, 'unknown', 'warn');
     prev = { r, ind, opener, w: first };
   }
   if (prev && prev.opener && prev.w !== 'label') add(prev.r, 'noblock', 'error');
-  if (open) add(open.r, 'paren', 'error');
+  if (open && mlBalance(open.code).open) add(open.r, 'paren', 'error');
   return out;
 }
 

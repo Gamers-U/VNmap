@@ -60,7 +60,7 @@ Object.assign(D, {
   'rn.f.cmt': ['заметка к блоку', 'block note'], 'rn.f.val': ['значение', 'value'], 'rn.f.asset': ['образ', 'sprite'],
 });
 
-const RN_RESERVED_LABELS = new Set(['start', 'quit', 'splashscreen', 'main_menu', 'after_load', 'before_main_menu', 'after_warp']);
+const RN_RESERVED_LABELS = new Set(['start', ...RPY_HOOK_LABELS]);
 /** Операторы, где слова не являются переменными: имя изображения, звук, переход и т. п. */
 const RN_NOVAR = /^\s*(?:show|hide|scene|play|stop|queue|with|pause|window|camera|image|layeredimage|transform|screen|style|voice|label|jump|call|nvl)\b/;
 const rnIdRe = name => new RegExp('(?:(?<![\\w.])|(?<=(?<![\\w.])persistent\\.))' + reEsc(name) + '(?!\\w)', 'g');

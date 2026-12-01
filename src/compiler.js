@@ -9,6 +9,17 @@ const RE_AUDIO = /^(\s*)(?:play|queue)\s+(?:music|sound|audio|voice)\s+(?:\[\s*)
 const RE_VOICE = /^(\s*)voice\s+(["'])([^"'\\]+)\2/;
 const RE_VIDEO = /^(\s*)(?:\$\s*)?renpy\.movie_cutscene\(\s*(["'])([^"'\\]+)\2/;     // видео-заставка: $ renpy.movie_cutscene("videos/intro.webm")
 const RE_SELF_LABEL = /^label\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*:/;
+/** Служебные метки Ren'Py (кроме start): движок вызывает их сам по имени (renpy/main.py, common/*.rpy). Имя менять нельзя. */
+const RPY_HOOK_LABELS = new Set(['quit', 'splashscreen', 'main_menu', 'before_main_menu', 'after_load', 'before_load', 'after_warp', 'game_menu', 'enter_game_menu', 'confirm_quit', 'hide_windows', 'save_screen', 'preferences_screen']);
+/** Блок, где глава сама объявляет такую метку (первая строка «label splashscreen:»): к нему стрелки не нужны, движок зовёт его сам. */
+function nodeIsHook(n) {
+  for (const f of n.files || []) {
+    const l = String(f.script || '').replace(/\r\n?/g, '\n').split('\n').find(x => x.trim() && !/^\s*#/.test(x));
+    const m = l && RE_SELF_LABEL.exec(l.replace(/^\s+/, ''));
+    if (m && RPY_HOOK_LABELS.has(m[1])) return true;
+  }
+  return false;
+}
 const RPY_STMT_START = new Set(['play', 'stop', 'queue', 'show', 'hide', 'scene', 'with', 'pause', 'voice', 'call', 'jump', 'return', 'window', 'nvl', 'centered']);
 
 function cmpPath(p) {
@@ -77,7 +88,7 @@ function compileProject(over, blobSet) {
   walk(start); bonus.forEach(walk);
   const reachable = new Set(seen);
   const rest = real.filter(n => !seen.has(n.id)).sort(byXY);
-  rest.forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  rest.filter(n => !nodeIsHook(n)).forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
   for (const n of real) for (const f of n.files || []) {                  // черновики ИИ с пометкой, которые автор ещё не перечитал
     const ai = String(f.script || '').split('\n').findIndex(l => /ИИ-черновик/.test(l));
     if (ai >= 0) add('warn', t('cmp.aidraft', n.title, f.title || f.filename || '?'), { node: n, file: f, line: ai + 1 });
@@ -86,7 +97,7 @@ function compileProject(over, blobSet) {
   R.order = order.map(n => n.id);
 
   /* ---------- метки ---------- */
-  const taken = new Set(['start', 'quit', 'after_load', 'splashscreen', 'before_main_menu', 'main_menu', 'after_warp', 'hide_windows']);
+  const taken = new Set(['start', ...RPY_HOOK_LABELS]);
   const declared = new Map();
   const scriptLines = new Map();
   const leadOf = new Map();
@@ -301,7 +312,7 @@ function compileProject(over, blobSet) {
   for (const a of fontNoFile) add('warn', t('cmp.font.nofile', a.name));
   for (const [ref] of fontUnknown) add('warn', t('cmp.font.unknown', ref));
   for (const [a, set] of usedNoFile) add('warn', t('cmp.audio.nofile', a.name, set.size, opt.skipMissingAudio ? t('cmp.audio.skipped') : ''), null);
-  const allLabels = new Set([...declared.keys(), ...[...info.values()].flatMap(I => [I.blk, ...I.files.map(F => F.label)]), 'start', 'quit', 'splashscreen', 'main_menu', 'after_load']);
+  const allLabels = new Set([...declared.keys(), ...[...info.values()].flatMap(I => [I.blk, ...I.files.map(F => F.label)]), 'start', ...RPY_HOOK_LABELS]);
   const chapLabels = new Set([...declared.keys(), ...[...info.values()].flatMap(I => [I.blk, ...I.files.map(F => F.label)]), 'start']);
   if (cc) for (const n of cc.labels) allLabels.add(n);
   const hsLab = typeof hsLabels === 'function' && (P.hscenes || []).length ? hsLabels() : new Map();

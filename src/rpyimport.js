@@ -39,6 +39,7 @@ Object.assign(D, {
   'ri.r.dup': ['Метка «{0}» уже есть в проекте: пропущена (переходы на неё работают с существующей).', 'The label “{0}” already exists in the project: skipped (jumps to it use the existing one).'],
   'ri.r.dupfile': ['Метка «{0}» встречается в файлах несколько раз: взята первая.', 'The label “{0}” appears several times: the first one is used.'],
   'ri.r.start': ['Метка start переименована в «{0}»: у «Карты новеллы» своя точка входа, а этот блок назначен стартовым.', 'The label start was renamed to “{0}”: the app has its own entry point, and this block is set as the start.'],
+  'ri.r.hook': ['Метка «{0}» служебная: Ren\'Py вызывает её сам по имени. Имя оставлено как есть, а блок лежит на карте отдельно (стрелки к нему не нужны).', 'The label “{0}” is special: Ren\'Py calls it by name on its own. The name is kept as is, and the block stands apart on the map (no arrows needed).'],
   'ri.r.start.kept': ['Стартовый блок проекта не менялся: блок «{0}» (метка start) отмечать стартовым не стали.', 'The project start block was not changed: the block “{0}” (label start) was not made the start.'],
   'ri.r.keep': ['Метка «{0}»: переход в конце остался в тексте, потому что на неё прыгают из текста (иначе переход пропустил бы стрелки).', 'Label “{0}”: its final jump stayed in the text because other scripts jump to it (otherwise the jump would skip the arrows).'],
   'ri.r.menu': ['Метка «{0}»: меню в конце осталось в тексте (в вариантах есть реплики, теги, скобки или переходы не на метки).', 'Label “{0}”: the final menu stayed in the text (its choices have dialogue, tags, brackets or jumps to unknown labels).'],
@@ -354,7 +355,7 @@ function rpiBuild(sources, opt) {
   for (const L of live) L.tail = tailOf(L);
   /* какие хвосты превращаем в стрелки: только у меток, на которые не прыгают «из текста» */
   const conv = new Set();
-  if (opt.arrows && !dynamic) for (const L of live) if (L.tail.edges.length) conv.add(L);
+  if (opt.arrows && !dynamic) for (const L of live) if (L.tail.edges.length && !RPY_HOOK_LABELS.has(L.name)) conv.add(L);          // служебные метки Ren'Py остаются текстом: их зовёт движок
   const inbound = (L, srcSet) => {
     if (L.extRef) return true;
     for (const S of live) {
@@ -378,14 +379,16 @@ function rpiBuild(sources, opt) {
     const startLabel = L.name === 'start';
     const fl = startLabel ? 'start_scene' : L.name;
     if (startLabel) script = script.map(x => x.replace(/\b(jump|call)\s+start\b/g, '$1 start_scene'));
-    if (L.params) script = ['label ' + fl + L.params + ':'].concat(script.map(x => (x ? '    ' + x : x)));
+    const hook = RPY_HOOK_LABELS.has(L.name);                    // splashscreen, after_load…: движок зовёт метку по имени, переименовать нельзя
+    if (L.params || hook) script = ['label ' + fl + (L.params || '') + ':'].concat(script.map(x => (x ? '    ' + x : x)));
     let title = startLabel ? t('ri.start.title') : rpiTitle(L.name), base = title, k = 2;
     while (taken.has(slug(title))) title = base + ' ' + k++;
     taken.add(slug(title));
     const desc = L.lead.map(x => x.replace(/^#+\s?/, '').trim()).filter(Boolean).join('\n');
-    const n = { label: L.name, fileLabel: L.params ? '' : fl, title, desc, script: script.join('\n').replace(/^\n+/, ''), edges: [], type: 'chapter', src: L.src, line: L.line, isStart: startLabel, ret: false };
+    const n = { label: L.name, fileLabel: L.params || hook ? '' : fl, title, desc, script: script.join('\n').replace(/^\n+/, ''), edges: [], type: 'chapter', src: L.src, line: L.line, isStart: startLabel, ret: false };
     n.ret = rpiEndsFlow(L.body) && /^return\b/.test((rpiTopStmts(L.body).slice(-1)[0] || { head: '' }).head);
     nodeOf.set(L.name, n); plan.nodes.push(n);
+    if (hook) rep('info', t('ri.r.hook', L.name));
     if (tl.note) { if (tl.note[0] === 'unk') rep('info', t('ri.r.unk', L.name, tl.note[1])); else rep('info', t('ri.r.menu', L.name)); }
     else if (tl.edges.length && !isConv && opt.arrows && !dynamic && tl.kind !== 'fall') rep('info', t('ri.r.keep', L.name));
     if (tl.kind === 'fall' || tl.kind === 'fall-menu') rep('info', t('ri.r.fall', L.name, L.next.name));

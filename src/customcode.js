@@ -107,10 +107,32 @@ function ccInString(lines) {
   }
   return { flags: res, open: !!tq };
 }
+/** «init:» и «init 5:» (старый стиль Ren'Py 6): всё внутри блока читается как обычные строки верхнего уровня, чтобы define, image, transform и «$ e = Character(…)» не терялись. */
+function ccFlattenInit(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!/^init(?:\s+-?\d+)?\s*:\s*(?:#.*)?$/.test(l)) { out.push(l); continue; }
+    let j = i + 1, base = -1;
+    const body = [];
+    for (; j < lines.length; j++) {
+      const x = lines[j];
+      if (!x.trim() || /^\s*#/.test(x)) { body.push(x); continue; }
+      const ind = /^[ \t]*/.exec(x)[0].length;
+      if (!ind) break;
+      if (base < 0) base = ind;
+      body.push(x.slice(Math.min(base, ind)));
+    }
+    out.push('# init:');
+    for (const b of body) out.push(b);
+    i = j - 1;
+  }
+  return out;
+}
 /** Что определено в файле: имена для сборки и для проверок. */
 function ccScan(text) {
   const r = { names: new Set(), defs: [], chars: new Set(), images: new Set(), imgTags: new Set(), labels: new Set(), screens: new Set() };
-  const lines = ccNorm(text).split('\n'), ins = ccInString(lines).flags;
+  const lines = ccFlattenInit(ccNorm(text).split('\n')), ins = ccInString(lines).flags;
   let inPy = false, pyInd = -1;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];

@@ -323,7 +323,7 @@ function anSpeech() {
 }
 
 /* ---------- проверка сюжета ---------- */
-const AN_STD_LABELS = new Set(['start', 'main_menu', 'splashscreen', 'after_load', 'quit', 'before_main_menu', 'after_warp']);
+const AN_STD_LABELS = new Set(['start', ...RPY_HOOK_LABELS]);
 /** Список находок: { sev: 'err'|'warn'|'info', code, text, nodeId, fileId, edgeId }. */
 function anChecks() {
   const out = [], G = anGraph(), A = anPaths(), push = (sev, code, text, o) => out.push(Object.assign({ sev, code, text }, o || {}));
@@ -334,7 +334,7 @@ function anChecks() {
   const starts = A.starts;
   if (!P.startId && starts.length !== 1) push('warn', 'nostart', t('an.c.nostart', starts.length), { key: 'nostart' });
   for (const n of real) {
-    if (n.unlock) continue;
+    if (n.unlock || nodeIsHook(n)) continue;
     if (!A.reached.has(n.id)) push('warn', 'unreach', t('an.c.unreach', nn(n)), { nodeId: n.id, key: 'unreach|' + n.id });
   }
   /* тупики и развилки */
