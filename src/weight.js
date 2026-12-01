@@ -6,7 +6,7 @@
    Размеры файлов берём из реестра (они известны сразу), размеры в пикселях читаем из самих картинок по запросу и запоминаем. */
 
 Object.assign(D, {
-  'wt.btn': ['Вес ресурсов…', 'Asset weight…'],
+  'wt.btn': ['Вес ресурсов…', 'Asset weight…'], 'reg.tab.weight': ['Вес', 'Weight'], 'reg.weight.cnt': ['Тяжёлых файлов', 'Heavy files'],
   'wt.title': ['Вес ресурсов', 'Asset weight'],
   'wt.lead': ['Что в проекте тяжёлое: большие картинки, длинные записи, звук без сжатия. Для телефона важны и размер игры (долго скачивать), и память (большие картинки её съедают).', 'What is heavy in the project: big pictures, long recordings, uncompressed sound. On a phone both the game size (slow to download) and memory (big pictures eat it) matter.'],
   'wt.empty': ['В реестре пока нет загруженных файлов: картинок, звука, шрифтов.', 'The registry has no uploaded files yet: pictures, sound, fonts.'],
@@ -105,13 +105,12 @@ function wtText(rows, total) {
   rows.forEach(r => L.push('- ' + r.name + ' [' + t('wt.k.' + r.kind) + ', ' + (r.ext || '?') + '] ' + humanSize(r.size) + (r.dim && r.dim.w ? ', ' + r.dim.w + '×' + r.dim.h : '') + (r.flags.length ? ' ⚠ ' + r.flags.map(f => t('wt.flag.' + f)).join(', ') : '')));
   return L.join('\n');
 }
-function openWeight() {
-  closePopover();
+/** Содержимое «Веса»: плитки, вывод, фильтры и список. m — окно реестра (нужно только m.closed). Вкладка «Вес» реестра рядом со «Сводкой»; с 1.7.65 отдельного окна нет. */
+function wtPane(m) {
   const rows = wtRows(); rows.forEach(wtApplyDim);
   let scanText = '';
-  openModal({
-    cls: 'wt-m', onClose: () => { WT.run++; },
-    build: m => {
+  {
+    {
       const body = h('div', { class: 'wt-body' });
       const paint = () => {
         rows.forEach(wtApplyDim);
@@ -139,7 +138,7 @@ function openWeight() {
               h('div', { class: 'hint' }, [(r.ext || '?').toUpperCase(), d && d.w ? t('wt.px', d.w, d.h, humanSize(wtMem(d))) : null].filter(Boolean).join(' · ')),
               r.flags.length ? h('div', { class: 'wt-flags' }, r.flags.map(f => h('span', { class: 'wt-flag' }, icon('alert', 12), t('wt.flag.' + f)))) : null),
             h('div', { class: 'wt-size' }, humanSize(r.size)),
-            h('button', { class: 'btn sm', 'data-tip': t('wt.reg.t'), onclick: () => { m.close(); openRegistry(AUDIO_KINDS.includes(r.kind) ? 'audio' : r.kind); if (REG) { REG.q = r.a.name; renderReg(); } } }, t('wt.reg')));
+            h('button', { class: 'btn sm', 'data-tip': t('wt.reg.t'), onclick: () => { if (REG) { REG.tab = AUDIO_KINDS.includes(r.kind) ? 'audio' : r.kind; REG.q = r.a.name; renderReg(); } } }, t('wt.reg')));
         }) : [h('div', { class: 'empty' }, flt === 'bad' ? t('wt.none.bad') : t('wt.nofilter'))];
         body.replaceChildren(
           h('p', { class: 'hint' }, t('wt.lead')),
@@ -153,9 +152,21 @@ function openWeight() {
           h('div', { class: 'hint wt-foot' }, t('wt.foot', humanSize(WT_LIM.img), humanSize(WT_LIM.aud))));
       };
       paint();
-      wtScan(rows, (n, all) => { scanText = n < all ? t('wt.scan', n, all) : ''; if (!m.closed && (n === all || n % 4 === 0)) paint(); });
-      return h('div', { class: 'm-wrap' }, modalHead(t('wt.title'), m), body);
+      wtScan(rows, (n, all) => { scanText = n < all ? t('wt.scan', n, all) : ''; if (body.isConnected && !m.closed && (n === all || n % 4 === 0)) paint(); });
+      return body;
     }
-  });
+  }
 }
-TOOL_ITEMS.push({ id: 'weight', group: 'story', ic: 'scale', key: 'wt.btn', kw: 'weight size heavy big images pictures sound audio wav ogg webp compress megabytes phone memory mobile вес размер тяжёлые большие картинки звук мегабайты сжать телефон память', run: () => openWeight() });
+/** Вкладка «Вес» в реестре. */
+function wtView() {
+  return h('div', { class: 'view wt-view' }, h('div', { class: 'reg-top' }, h('div', { class: 'reg-h' }, t('reg.tab.weight'))), wtPane(REG.m));
+}
+const openWeight = () => openRegistry('weight');
+let WT_CNT = { ver: -1, n: 0 };
+/** Сколько файлов тяжёлых или слишком больших (число у вкладки «Вес»; считается заново только после правок проекта, размеры в пикселях не читаются). */
+function wtBadCount() {
+  if (WT_CNT.ver !== DATA_VER) { let n = 0; try { n = wtRows().filter(r => r.flags.some(f => f !== 'px')).length; } catch (e) { n = 0; } WT_CNT = { ver: DATA_VER, n }; }
+  return WT_CNT.n;
+}
+TOOL_ITEMS.push({ id: 'weight', group: 'story', ic: 'scale', key: 'wt.btn', kw: 'weight size heavy big images pictures sound audio wav ogg webp compress megabytes phone memory mobile вес размер тяжёлые большие картинки звук мегабайты сжать телефон память', run: () => openWeight(), menu: false });
+TOOL_ALIAS.weight = 'resources';

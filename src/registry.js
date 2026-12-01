@@ -2,7 +2,7 @@
 /* ====== Глобальный реестр: персонажи, фоны, спрайты, аудио, эффекты, файлы ====== */
 let REG = null;
 const REG_TABS = [
-  { id: 'sum', icon: 'stack' }, { id: 'chars', icon: 'users' }, { id: 'team', icon: 'badge' }, { id: 'bg', icon: 'image' }, { id: 'sprite', icon: 'user' },
+  { id: 'sum', icon: 'stack' }, { id: 'weight', icon: 'scale' }, { id: 'chars', icon: 'users' }, { id: 'team', icon: 'badge' }, { id: 'bg', icon: 'image' }, { id: 'sprite', icon: 'user' },
   { id: 'audio', icon: 'music' }, { id: 'fx', icon: 'sparkles' }, { id: 'tf', icon: 'motion' }, { id: 'font', icon: 'type' }, { id: 'video', icon: 'film' }, { id: 'gui', icon: 'palette' }, { id: 'ach', icon: 'trophy' }, { id: 'vars', icon: 'code' }, { id: 'files', icon: 'file' }
 ];
 const AUDIO_KINDS = ['music', 'sfx', 'voice'];
@@ -12,7 +12,7 @@ function openRegistry(tab) {
   const st = { tab: tab || 'chars', q: '' };
   REG = st;
   st.m = openModal({
-    cls: 'node-m reg-m', onClose: () => { if (REG === st) REG = null; stopPreview(); flushHistory(); scheduleRender(); },
+    cls: 'node-m reg-m', onClose: () => { if (REG === st) REG = null; if (typeof WT !== 'undefined') WT.run++; stopPreview(); flushHistory(); scheduleRender(); },
     build: m => {
       st.m = m;
       st.side = h('div', { class: 'm-side' }); st.main = h('div', { class: 'm-main' });
@@ -23,6 +23,7 @@ function openRegistry(tab) {
 }
 function regCount(id) {
   if (id === 'sum') return typeof rsMissingCount === 'function' ? rsMissingCount() : 0;
+  if (id === 'weight') return typeof wtBadCount === 'function' ? wtBadCount() : 0;
   if (id === 'chars') return P.characters.length;
   if (id === 'audio') return P.assets.filter(a => AUDIO_KINDS.includes(a.kind)).length;
   if (id === 'files') return allFiles().length;
@@ -36,7 +37,7 @@ function renderReg() {
   const st = REG; if (!st) return;
   st.side.replaceChildren(h('div', { class: 'side-h' }, t('reg.sections')));
   REG_TABS.forEach(tb => st.side.append(h('div', { class: 'fitem top' + (st.tab === tb.id ? ' on' : ''), onclick: () => { st.tab = tb.id; st.q = ''; renderReg(); } },
-    icon(tb.icon, 16), h('span', { class: 'fn' }, t('reg.tab.' + tb.id)), h('span', { class: 'count' + (tb.id === 'sum' && regCount('sum') ? ' warn' : ''), 'data-tip': tb.id === 'sum' ? t('reg.sum.cnt') : null }, regCount(tb.id)))));
+    icon(tb.icon, 16), h('span', { class: 'fn' }, t('reg.tab.' + tb.id)), h('span', { class: 'count' + ((tb.id === 'sum' || tb.id === 'weight') && regCount(tb.id) ? ' warn' : ''), 'data-tip': tb.id === 'sum' ? t('reg.sum.cnt') : tb.id === 'weight' ? t('reg.weight.cnt') : null }, regCount(tb.id)))));
   const keep = st.main.scrollTop;
   st.main.replaceChildren(regView(st));
   st.main.scrollTop = keep;
@@ -56,6 +57,7 @@ function usageMap() {
 }
 function regView(st) {
   if (st.tab === 'sum') return rsSummaryView();
+  if (st.tab === 'weight') return wtView();
   const root = h('div', { class: 'view' });
   const q = h('input', { class: 'inp', type: 'search', placeholder: t('c.search'), id: 'reg-q' });
   q.value = st.q;

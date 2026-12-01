@@ -4,7 +4,7 @@
    и сверяем с реестром: есть ли такой ресурс, есть ли у него загруженный файл. Получается рабочий список для художника и композитора:
    на экране, чек-листом в буфер обмена и таблицей CSV/XLSX. */
 Object.assign(D, {
-  'rs.btn': ['Сводка ресурсов…', 'Resource summary…'],
+  'rs.btn': ['Сводка и вес ресурсов…', 'Asset summary and weight…'],
   'reg.sum.cnt': ['Сколько ресурсов ещё не готово', 'How many resources are not ready yet'],
   'reg.tab.sum': ['Сводка', 'Summary'], 'reg.hint.sum': ['Какие фоны, спрайты, музыка, звуки и голоса нужны сюжету и чего из них ещё нет в реестре или нет файла', 'Which backgrounds, sprites, music, sounds and voices the story needs, and which of them are still missing from the registry or have no file'],
   'rs.title': ['Ресурсы: что нужно нарисовать и записать', 'Resources: what to draw and record'],

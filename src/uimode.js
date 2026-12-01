@@ -78,11 +78,11 @@ const UI_MODS = ['analysis', 'text', 'code', 'team', 'translate'];      // «С�
 /** Профессиональный режим: строка разделов под верхней панелью (инструменты на виду). Пункты берутся из TOOL_ITEMS по id и фильтруются uiShow. */
 const UI_STRIP = [
   { id: 'map', ic: 'fit', items: ['layout', 'mappdf', 'notes'] },
-  { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'hotspots', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'voicerec', 'voicefresh', 'litan', 'translate'] },
-  { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'recipes', 'gui'] },
-  { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide', 'weight'] },
+  { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'hotspots', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'litan', 'translate'] },
+  { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'gui'] },
+  { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide'] },
   { id: 'play', ic: 'play', items: ['player', 'autorun', 'tprof', 'rndtest', 'htmlgame', 'renpy', 'ctrlcheck'] },
-  { id: 'team', ic: 'users', items: ['team', 'tasks', 'whodid', 'review', 'aiexec'] },
+  { id: 'team', ic: 'users', items: ['team', 'tasks', 'review', 'aiexec'] },
 ];
 /** В каком разделе пункт «дома» ('' если ни в каком). Пункт, которого нет в видимом разделе, лежит в меню «Инструменты»: функции не пропадают, а переезжают. */
 const uiHome = id => { const g = UI_STRIP.find(x => x.items.includes(id)); return g ? g.id : ''; };
@@ -120,7 +120,8 @@ const PIN_SKIP = ['player', 'texted', 'collab'];                 // эти и т
 const barPinnable = it => !!it && !PIN_SKIP.includes(it.id) && it.menu !== false && uiShow(it.id);
 function barPins() {
   const c = barCfg(); if (!Array.isArray(c.pins)) c.pins = [];
-  return c.pins.filter(id => barPinnable(TOOL_ITEMS.find(x => x.id === id)));
+  const ids = [...new Set(c.pins.map(id => TOOL_ALIAS[id] || id))];                 // закреплённая кнопка слитой функции переезжает на ту, куда её слили
+  return ids.filter(id => barPinnable(TOOL_ITEMS.find(x => x.id === id)));
 }
 const barPinned = id => barPins().includes(id);
 const pinLabel = it => t(it.key).replace(/[….]+$/, '').trim();               // «Проверка сюжета…» на кнопке без многоточия

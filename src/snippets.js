@@ -6,7 +6,7 @@
    при вставке программа спросит значения. {{|}} показывает, где окажется курсор после вставки. */
 
 Object.assign(D, {
-  'sp.btn': ['Сниппеты…', 'Snippets…'],
+  'sp.btn': ['Сниппеты и рецепты…', 'Snippets and recipes…'], 'sp.hub': ['Сниппеты и рецепты', 'Snippets and recipes'], 'sp.tab.list': ['Мои сниппеты', 'My snippets'],
   'sp.title': ['Сниппеты проекта', 'Project snippets'],
   'sp.lead': ['Куски кода, которые вы вставляете снова и снова. Сохраните один раз и вставляйте в главу в один клик. В коде можно оставить пустые места: {{имя}} или {{имя=по умолчанию}}, при вставке программа спросит значения.', 'Pieces of code you insert again and again. Save one once and insert it into a chapter in one click. The code may have blanks: {{name}} or {{name=default}}, and the app asks for the values on insertion.'],
   'sp.new': ['Новый сниппет', 'New snippet'], 'sp.edit': ['Править', 'Edit'], 'sp.dup': ['Дублировать', 'Duplicate'], 'sp.del': ['Удалить', 'Delete'],
@@ -183,10 +183,10 @@ async function spImportText(text) {
   toast(t('sp.imp.done', add, skip));
   return true;
 }
-function openSnippets() {
-  closePopover();
+/** Вкладка «Сниппеты» окна «Сниппеты и рецепты»: описание прежнего окна (cls, build, onClose). */
+function snippetsSpec() {
   const st = { q: '', edit: null };            // edit: null | 'new' | id
-  openModal({
+  return {
     cls: 'sp-m', onClose: () => { SPW = null; },
     build: m => {
       const body = h('div', { class: 'sp-body' });
@@ -253,6 +253,13 @@ function openSnippets() {
       paintList();
       return h('div', { class: 'm-wrap' }, modalHead(t('sp.title'), m), body);
     }
-  });
+  };
+}
+/** Окно «Сниппеты и рецепты»: две вкладки (свои сниппеты и готовые рецепты механик). start: 'snips' | 'recipes'. */
+function openSnippets(start) {
+  return openTabWindow({ title: t('sp.hub'), start: start === 'recipes' ? 'recipes' : 'snips', tabs: [
+    { id: 'snips', ic: 'braces', label: () => t('sp.tab.list'), spec: snippetsSpec },
+    { id: 'recipes', ic: 'flask', label: () => t('rc.title'), spec: recipesSpec },
+  ] });
 }
 TOOL_ITEMS.push({ id: 'snippets', group: 'story', ic: 'braces', key: 'sp.btn', kw: 'snippets library templates code reuse insert macro presets сниппеты шаблоны кусок кода библиотека вставить повторяющийся код заготовки', run: () => openSnippets() });

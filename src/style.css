@@ -2057,6 +2057,14 @@ body.game-mode{background:var(--bg)}
 
 /* ====== Снимки проекта (snapshots.js) ====== */
 .sn-m{width:min(760px,calc(100vw - 24px))}
+/* окно с вкладками для смежных функций (tabwin.js) */
+.modal.tw-m{width:min(820px,calc(100vw - 24px))}
+.tw-m .tw-inner{width:auto;max-width:100%}          /* у вкладки класс прежнего окна (sp-m, rc-m): его ширина здесь не нужна */
+.tw-bar{padding:2px 22px 0}
+.tw-bar .seg.tabs{margin:6px 0 2px}
+.tw-body{display:flex;flex-direction:column;flex:1;min-height:0}
+.tw-inner{display:flex;flex-direction:column;flex:1;min-height:0}
+.tw-inner>.m-wrap{flex:1;min-height:0}
 .sn-body{padding:14px 18px 18px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;min-height:0}
 .sn-top{display:flex;flex-direction:column;gap:10px}
 .sn-take{display:flex;gap:8px}.sn-take .inp{flex:1;min-width:0}

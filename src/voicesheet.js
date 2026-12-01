@@ -8,8 +8,8 @@
    Выгрузка: CSV (то, что показано) и Excel, где на каждого актёра свой лист и первым листом сводка. Скрипты программа не меняет. */
 
 Object.assign(D, {
-  'vc.btn': ['Лист для озвучки…', 'Voice-over sheet…'],
-  'vc.title': ['Лист для озвучки', 'Voice-over sheet'],
+  'vc.btn': ['Озвучка…', 'Voice-over…'],
+  'vc.title': ['Озвучка', 'Voice-over'],
   'vc.intro': ['Реплики проекта по актёрам: номер, эмоция, текст, статус и имя файла для записи. Актёр берётся из карточки персонажа («Озвучивает»), а если он не назначен, лист ведётся по персонажу. Статус считается сам: смотрит, есть ли перед репликой строка voice и загружен ли файл в реестр.', 'Project lines by actor: number, emotion, text, status and the file name to record. The actor comes from the character card (“Voiced by”); if none is set, the sheet is kept per character. The status is worked out by itself: the app checks whether a voice line precedes the line and whether the file is in the registry.'],
   'vc.q': ['Поиск: текст, персонаж, блок', 'Search: text, character, block'],
   'vc.g.all': ['Все', 'All'],

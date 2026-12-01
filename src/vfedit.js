@@ -172,4 +172,5 @@ function openVoiceFresh(o) {
   });
 }
 
-TOOL_ITEMS.push({ id: 'voicefresh', group: 'story', ic: 'refresh', key: 'vf.btn', kw: 'voice over actor recording stale outdated re-record rerecord text changed freshness up to date check lines voice sheet актуальность озвучки озвучка переозвучка переозвучить переозвучивание устарела устаревшие записи текст изменён актёр запись перезапись проверка записей', run: () => openVoiceFresh() });
+TOOL_ITEMS.push({ id: 'voicefresh', group: 'story', ic: 'refresh', key: 'vf.btn', kw: 'voice over actor recording stale outdated re-record rerecord text changed freshness up to date check lines voice sheet актуальность озвучки озвучка переозвучка переозвучить переозвучивание устарела устаревшие записи текст изменён актёр запись перезапись проверка записей', run: () => openVoiceFresh(), menu: false });
+TOOL_ALIAS.voicefresh = 'voicesheet';

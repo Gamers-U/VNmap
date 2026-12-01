@@ -463,4 +463,5 @@ async function vrTakePack(tk, fmt) {
   return p;
 }
 
-TOOL_ITEMS.push({ id: 'voicerec', group: 'story', ic: 'mic', key: 'vr.btn', kw: 'record voice recorder microphone recording voice over actor read line dub dubbing noise reduction trim silence normalize loudness ogg wav запись озвучки рекордер микрофон записать реплику голос диктофон актёр актёру шумоподавление обрезка тишины громкость', run: () => openVoiceRec() });
+TOOL_ITEMS.push({ id: 'voicerec', group: 'story', ic: 'mic', key: 'vr.btn', kw: 'record voice recorder microphone recording voice over actor read line dub dubbing noise reduction trim silence normalize loudness ogg wav запись озвучки рекордер микрофон записать реплику голос диктофон актёр актёру шумоподавление обрезка тишины громкость', run: () => openVoiceRec(), menu: false });
+TOOL_ALIAS.voicerec = 'voicesheet';

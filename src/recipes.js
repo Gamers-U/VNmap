@@ -23,7 +23,7 @@ Object.assign(D, {
   'rc.had': [' Уже было: {0}.', ' Already there: {0}.'],
   'rc.nothing': ['Рецепт «{0}»: всё это уже есть в проекте.', 'Recipe “{0}”: all of this is already in the project.'],
   'rc.open': ['Открыть сниппеты', 'Open snippets'],
-  'rc.foot': ['Добавленные куски можно править и удалять в «Инструменты → Сниппеты», переменные: «Реестр → Переменные».', 'Added pieces can be edited and deleted in Tools → Snippets, the variables in Registry → Variables.'],
+  'rc.foot': ['Добавленные куски можно править и удалять на вкладке «Мои сниппеты», переменные: «Реестр → Переменные».', 'Added pieces can be edited and deleted in the “My snippets” tab, the variables in Registry → Variables.'],
 });
 
 const RC_MAX = 6;
@@ -140,9 +140,9 @@ function rcApply(rc, raw) {
   return out;
 }
 
-function openRecipes() {
-  closePopover();
-  openModal({
+/** Вкладка «Рецепты» окна «Сниппеты и рецепты»: описание прежнего окна (cls, build). */
+function recipesSpec() {
+  return {
     cls: 'rc-m', build: m => {
       const cards = RC.map(rc => {
         const vals = {}; rc.params.forEach(pr => { vals[pr.k] = rcL(Array.isArray(pr.def) ? pr.def : [pr.def, pr.def]); });
@@ -163,7 +163,7 @@ function openRecipes() {
           else toast(t('rc.added', rcL(rc.name), r.vars, r.snips) + (r.had.length ? t('rc.had', r.had.length) : ''), 5200);
           addBtn.replaceChildren(icon('check', 15), t('rc.again')); openBtn.hidden = false;
         } }, icon('plus', 15), t('rc.add'));
-        const openBtn = h('button', { class: 'btn rc-open', hidden: 'hidden', onclick: () => { m.close(); openSnippets(); } }, icon('code', 15), t('rc.open'));
+        const openBtn = h('button', { class: 'btn rc-open', hidden: 'hidden', onclick: () => { if (m.tabs) m.tabs.show('snips'); else { m.close(); openSnippets(); } } }, icon('code', 15), t('rc.open'));
         const codeBtn = h('button', { class: 'btn sm rc-codebtn', onclick: () => { codeBox.hidden = !codeBox.hidden; } }, icon('code', 14), t('rc.code'));
         paintWill();
         return h('div', { class: 'rc-card', 'data-id': rc.id },
@@ -175,6 +175,8 @@ function openRecipes() {
       return h('div', { class: 'm-wrap' }, modalHead(t('rc.title'), m),
         h('div', { class: 'm-pad rc-body scroll' }, h('div', { class: 'bs-sph' }, t('rc.intro')), h('div', { class: 'bs-hint warn' }, icon('alert', 15), t('rc.warn')), ...cards, h('div', { class: 'hint' }, t('rc.foot'))));
     }
-  });
+  };
 }
-TOOL_ITEMS.push({ id: 'recipes', group: 'story', ic: 'flask', key: 'rc.btn', kw: 'recipes mechanics affection stats inventory phone chat messenger nvl relationship points items rpg dice рецепты механики шкала симпатии симпатия характеристики статы инвентарь предметы переписка телефон мессенджер очки отношения заготовки', run: () => openRecipes() });
+const openRecipes = () => openSnippets('recipes');
+TOOL_ITEMS.push({ id: 'recipes', group: 'story', ic: 'flask', key: 'rc.btn', kw: 'recipes mechanics affection stats inventory phone chat messenger nvl relationship points items rpg dice рецепты механики шкала симпатии симпатия характеристики статы инвентарь предметы переписка телефон мессенджер очки отношения заготовки', run: () => openRecipes(), menu: false });
+TOOL_ALIAS.recipes = 'snippets';

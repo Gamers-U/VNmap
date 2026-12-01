@@ -588,7 +588,7 @@ const TW_SPEC = {
   gui: { win: '.reg-m:has(#gui-note)', open: () => openRegistry('gui'), parts: ['#gui-note', '.reg-m .m-main'] },
   checks: { win: '.sc-m', parts: [{ s: '.sc-m .sc-top', watch: '.sc-m .sc-top' }, '.sc-m .sc-body'] },
   missingfiles: { win: '.mf-dlg', parts: ['#mf-link', '#mf-link-open'] },
-  weight: { win: '.wt-m', gone: 'tw.weight.gone', parts: ['#wt-verdict', '.wt-m .wt-body'] },
+  weight: { win: '.reg-m:has(.wt-view)', open: () => openRegistry('weight'), gone: 'tw.weight.gone', parts: ['#wt-verdict', '.reg-m .wt-body'] },
   endguide: { win: '.eg-m', parts: [{ s: '.eg-m .eg-top', watch: '.eg-m .eg-body' }, '.eg-m .eg-body'] },
   varstates: { win: '.vs-m', gone: 'tw.varstates.gone', parts: [{ s: '#vs-var', watch: '#vs-var' }, { s: '.vs-m .bs-tabrow', watch: '.vs-m .bs-tabrow' }, '.vs-m .bs-body'] },
   stats: { win: '.stats-m', parts: ['.stats-m .sh-card', '.stats-m .sh-card .btn'] },
