@@ -76,7 +76,8 @@ const { launch, ok, done } = require('./lib');
   const f = await ev(() => ({ html: document.documentElement.innerHTML.includes('(1.7.50)') }));
   ok(f.html, 'в справке есть пометка 1.7.50');
   const cl = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'changelog.json'), 'utf8'));
-  ok(cl[0] && cl[0].v === '1.7.50' && /Сохранено/.test(JSON.stringify(cl[0])), 'в «Что нового» запись есть', cl[0] && cl[0].v);
+  const c50 = cl.find(x => x.v === '1.7.50');
+  ok(c50 && /Сохранено/.test(JSON.stringify(c50)), 'в «Что нового» запись есть', c50 && c50.v);
 
   done(errors);
 })().catch(e => { console.error(e); process.exit(2); });

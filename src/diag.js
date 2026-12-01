@@ -42,6 +42,7 @@ Object.assign(D, {
   'dgn.ai.enc': ['Хранение ключей', 'Key storage'], 'dgn.ai.enc.yes': ['зашифровано средствами системы', 'encrypted by the system'], 'dgn.ai.enc.no': ['системе не удалось включить шифрование: ключи лежат в файле с закрытыми правами, но без шифрования', 'the system could not enable encryption: keys are in a file with restricted rights, unencrypted'], 'dgn.ai.enc.web': ['в этом браузере открытым текстом (это особенность веб-версии)', 'in this browser as plain text (a web version limitation)'],
   'dgn.ai.ready': ['Готовность', 'Readiness'], 'dgn.ai.ready.yes': ['можно спрашивать', 'ready to ask'], 'dgn.ai.ready.no': ['не готов: нет ключа, адреса или модели (Настройки → Подключения → ИИ)', 'not ready: no key, address or model (Settings → Connections → AI)'],
   'dgn.ai.test.ok': ['связь есть, модель {0} ответила', 'the link works, model {0} answered'], 'dgn.ai.test.bad': ['связи нет: {0}', 'no link: {0}'], 'dgn.ai.testrow': ['Проверка связи', 'Link test'],
+  'dgn.notice': ['В программе произошёл сбой: {0}. «Диагностика» соберёт отчёт для разработчика.', 'The program hit an error: {0}. Diagnostics will collect a report for the developer.'],
   'dgn.err.none': ['с момента запуска страницы ошибок не было', 'no errors since the page started'], 'dgn.err.n': ['с момента запуска: {0}', 'since the start: {0}'], 'dgn.err.one': ['{0} ({1}:{2})', '{0} ({1}:{2})'],
   'dgn.rep.head': ['Карта новеллы: отчёт диагностики', 'Story Map: diagnostics report'], 'dgn.rep.time': ['Время: {0}', 'Time: {0}'], 'dgn.rep.nosec': ['В отчёте нет ключей, адресов, путей, имён файлов и текста проекта.', 'The report has no keys, addresses, paths, file names or project text.'],
   'dgn.pal': ['Диагностика: проверить программу и скопировать отчёт', 'Diagnostics: check the program and copy a report'], 'dgn.set': ['Диагностика', 'Diagnostics'],
@@ -54,9 +55,26 @@ const DIAG = { errs: [], res: null, busy: false, ai: null };
     DIAG.errs.push({ at: Date.now(), msg: String(msg || '?').slice(0, 240), src: String(src || '').replace(/^.*[\\/]/, '').slice(0, 40), line: line | 0 });
     if (DIAG.errs.length > 20) DIAG.errs.shift();
   };
-  window.addEventListener('error', e => keep(e.message, e.filename, e.lineno));
-  window.addEventListener('unhandledrejection', e => keep('Promise: ' + ((e.reason && e.reason.message) || e.reason), '', 0));
+  window.addEventListener('error', e => { keep(e.message, e.filename, e.lineno); diagNotify(e.message); });
+  window.addEventListener('unhandledrejection', e => { const m = 'Promise: ' + ((e.reason && e.reason.message) || e.reason); keep(m, '', 0); diagNotify(m); });
 })();
+
+/* Сообщение о сбое. Раньше сбои тихо копились в журнале выше, и заметить, что что-то сломалось, было нельзя. Теперь один раз
+   показываем короткое сообщение с кнопкой «Диагностика» (там отчёт для разработчика). Не шумим: не чаще раза в 10 минут, не больше
+   трёх за запуск, не поверх другого сообщения; сетевые сбои (нет связи, отмена) и безобидные браузерные не считаются. */
+const DIAGN = { at: 0, n: 0 };
+const DIAGN_QUIET = /ResizeObserver|Script error|AbortError|aborted|cancel|Failed to fetch|NetworkError|Load failed|network|timed? ?out|offline|ERR_|^Promise: (undefined|null)?$|^Promise: \[object/i;
+function diagNotify(msg) {
+  try {
+    msg = String(msg == null ? '' : msg);
+    if (DIAGN_QUIET.test(msg) || !document.body || typeof toastAct !== 'function' || typeof openDiag !== 'function') return;
+    if (DIAGN.n >= 3 || Date.now() - DIAGN.at < 600000) return;
+    if (document.querySelector('.toast')) return;                                  // не затираем другое сообщение (например, «Правки не записались»)
+    DIAGN.n++; DIAGN.at = Date.now();
+    const short = msg.replace(/^Promise: /, '').replace(/^Uncaught\s*/, '').replace(/^[A-Za-z]*Error:\s*/, '').replace(/\s+/g, ' ').slice(0, 70);
+    setTimeout(() => { try { toastAct(t('dgn.notice', short), t('dgn.set'), () => openDiag(), 14000); } catch (e) { /* само сообщение не должно падать */ } }, 300);
+  } catch (e) { /* то же */ }
+}
 
 const DN_PARTS = ['pf', 'ai', 'sat', 'win', 'gh', 'gd', 'renpy', 'notify', 'snap', 'shellUpdate'];
 
