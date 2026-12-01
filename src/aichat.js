@@ -268,6 +268,7 @@ function aiPanel(host) {
   const sendBtn = h('button', { class: 'btn primary icon', type: 'button', id: 'aic-send', 'data-tip': t('aic.send'), 'aria-label': t('aic.send') }, icon('up', 16));
   const provEl = h('button', { class: 'aic-prov', type: 'button', id: 'aic-prov', 'data-tip': t('aic.using.tip'), onclick: () => openSettingsWindow('ai') });
   const setupEl = h('div', { class: 'aic-setup', id: 'aic-setup' });
+  const sizeEl = h('div', { class: 'aic-size', id: 'aic-size' });
   const head = h('div', { class: 'aic-head' }, icon('wand', 15), h('b', t('aic.title')), h('span', { class: 'grow' }),
     h('button', { class: 'btn icon sm', type: 'button', id: 'aic-clear', 'data-tip': t('aic.clear'), 'aria-label': t('aic.clear'), onclick: async () => { if (!AICH.msgs.length) return; if (!await confirmDlg({ title: t('aic.clear.q'), ok: t('aic.clear'), danger: true })) return; stop(); AICH.msgs.length = 0; st.applied.clear(); paintMsgs(); } }, icon('trash', 14)),
     h('button', { class: 'btn icon sm', type: 'button', id: 'aic-close', 'data-tip': t('aic.close'), 'aria-label': t('aic.close'), onclick: () => host.onClose && host.onClose() }, icon('x', 14)));
@@ -300,7 +301,13 @@ function aiPanel(host) {
     const items = ctxItems();
     ctxEl.replaceChildren(h('div', { class: 'aic-ch2' }, t('aic.ctx.h')),
       ...items.map(x => h('label', { class: 'aic-c' + (x.on ? ' on' : ''), 'data-id': x.id }, h('input', { type: 'checkbox', checked: x.on, onchange: ev => { st.on[x.id] = ev.target.checked; paintCtx(); } }), h('span', x.label))),
-      items.some(x => x.on) ? h('button', { class: 'aic-show', type: 'button', id: 'aic-show', onclick: showCtx }, t('aic.ctx.show')) : h('div', { class: 'hint' }, t('aic.ctx.none')));
+      items.some(x => x.on) ? h('button', { class: 'aic-show', type: 'button', id: 'aic-show', onclick: showCtx }, t('aic.ctx.show')) : h('div', { class: 'hint' }, t('aic.ctx.none')), sizeEl);
+    paintSize(items);
+  }
+  /** «Уйдёт примерно N токенов»: вопрос и контекст, прежняя переписка, служебная инструкция. */
+  function paintSize(items) {
+    const api = aiApiMessages(AICH.msgs.filter(m => !m.busy).concat([{ id: 0, role: 'user', text: ta.value.trim() || '…' }]), items || ctxItems()), z = aiReqSize(api, aiSystem());
+    sizeEl.className = 'aic-size ' + z.level; sizeEl.textContent = aiSizeText(z);
   }
   function showCtx() {
     const items = ctxItems().filter(x => x.on), q = ta.value.trim() || '…';
@@ -364,7 +371,7 @@ function aiPanel(host) {
   }
   sendBtn.addEventListener('click', send);
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (st.busy) stop(); else if (host.focusEditor) host.focusEditor(); } });
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 160) + 'px'; });
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 160) + 'px'; clearTimeout(st.sz); st.sz = setTimeout(() => paintSize(), 250); });
   ta.addEventListener('focus', () => { paintCtx(); paintProv(); });
   paintProv(); paintBusy(); paintMsgs(); paintCtx();
   aiRefresh().then(() => { paintProv(); paintBusy(); });

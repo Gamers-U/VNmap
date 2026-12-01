@@ -210,7 +210,7 @@ const { launch, ok, done } = require('./lib');
   ok(les && les.g === 'start' && les.how === 3 && les.open === 'function' && les.tw, 'есть урок и практика', les);
   const help = await ev(() => ({ ru: HELP.ru.some(g => g.items.some(x => /Чем вы пользуетесь \(1\.7\.42\)/.test(x))), en: HELP.en.some(g => g.items.some(x => /What you use \(1\.7\.42\)/.test(x))) }));
   ok(help.ru && help.en, 'справка есть по-русски и по-английски', help);
-  ok(await ev(() => CHANGELOG[0].v === '1.7.42' && CHANGELOG[0].add.some(a => /Чем вы пользуетесь/.test(a[0]))), 'в «Что нового» запись про счётчик');
+  ok(await ev(() => CHANGELOG.some(e => e.v === '1.7.42' && e.add.some(a => /Чем вы пользуетесь/.test(a[0])))), 'в «Что нового» запись про счётчик');
 
   console.log('— английский интерфейс');
   await ev(() => { setLang('en'); openUsage(); });

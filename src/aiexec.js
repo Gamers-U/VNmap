@@ -187,6 +187,7 @@ async function axRound(run) {
   run.ac = new AbortController(); run.stats.rounds++;
   const sys = axSystem(phase, { ext: run.ext }), msgs = axMsgs(run);
   run.stats.sent += sys.length + msgs.reduce((s, x) => s + x.content.length, 0);
+  run.stats.tin = (run.stats.tin != null ? run.stats.tin : Math.round((run.stats.sent - sys.length - msgs.reduce((s, x) => s + x.content.length, 0)) / 2.8)) + aiTokEst(sys) + msgs.reduce((s, x) => s + aiTokEst(x.content), 0);
   axEmit();
   const cfg = aiCfg();
   let r;
@@ -195,6 +196,7 @@ async function axRound(run) {
   if (run.stop || (r && r.aborted)) { run.phase = 'stopped'; return 'stop'; }
   if (!r || !r.ok) { run.err = r && r.err ? r.err : { code: 'unknown' }; run.phase = 'error'; return 'stop'; }
   run.stats.got += r.text.length;
+  run.stats.tout = (run.stats.tout != null ? run.stats.tout : Math.round((run.stats.got - r.text.length) / 2.8)) + aiTokEst(r.text);
   run.msgs.push({ role: 'assistant', content: r.text });
   const pr = axParseReply(r.text);
   if (pr.bad && !pr.calls.length) {
