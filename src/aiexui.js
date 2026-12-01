@@ -303,7 +303,8 @@ function axuView() {
   if (axuBusy(run)) {
     if (run.ext && run.extWait) body.push(axuExtCard(run));
     else body.push(h('div', { class: 'axu-busy', id: 'axu-busy' }, h('span', { class: 'aic-dots' }, t(run.phase === 'plan' ? 'axu.busy.plan' : 'axu.busy.run')),
-      h('div', { class: 'hint' }, t('axu.stat', run.stats.rounds, run.stats.calls, run.stats.writes))));
+      h('div', { class: 'hint' }, t('axu.stat', run.stats.rounds, run.stats.calls, run.stats.writes)),
+      axuTokText(run) ? h('div', { class: 'hint axu-tok', id: 'axu-tok-busy', 'data-tip': t('axu.tok.tip') }, axuTokText(run)) : null));
     if (run.pendingAsk) body.push(axuAskCard(run));
     const j = axuJournal(run, true); if (j) body.push(j);
     foot.push(h('div', { class: 'hint rv-fc' }, ''), h('button', { class: 'btn danger', id: 'axu-stop', type: 'button', onclick: () => axStop() }, icon('stop', 14), t('axu.stop')));
@@ -333,7 +334,7 @@ function axuView() {
   } else {
     body.push(h('div', { class: 'axu-sec' }, h('b', t('axu.done.h')), h('div', { class: 'axu-answer', id: 'axu-answer' }, run.answer || t('axu.done.empty'))));
   }
-  body.push(h('div', { class: 'rv-sum' }, h('b', { id: 'axu-todo' }, todoN ? t('axu.todo', todoN) : t('axu.todo.none')), h('span', { class: 'hint' }, ' · ' + t('axu.stat', run.stats.rounds, run.stats.calls, run.stats.writes))));
+  body.push(h('div', { class: 'rv-sum' }, h('b', { id: 'axu-todo' }, todoN ? t('axu.todo', todoN) : t('axu.todo.none')), h('span', { class: 'hint' }, ' · ' + t('axu.stat', run.stats.rounds, run.stats.calls, run.stats.writes)), axuTokText(run) ? h('span', { class: 'hint axu-tok', id: 'axu-tok', 'data-tip': t('axu.tok.tip') }, ' · ' + axuTokText(run)) : null));
   const j = axuJournal(run, false); if (j) body.push(j);
   if (run.phase !== 'error') {
     const can = aiReady() || run.ext, sy = { sync: () => { const b = document.getElementById('axu-more-go'); if (b) b.disabled = !(AXU.draft.say.trim() && can); }, run: () => axuSay() };
