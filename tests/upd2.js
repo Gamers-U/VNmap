@@ -43,7 +43,7 @@ const FAKE = () => {
     window.__calls.check = 0; window.__calls.fromUrl.length = 0; window.__calls.apply.length = 0; window.__calls.dl = 0; window.__calls.shApply = 0;
     window.__fail = {}; window.__delay = 0; UPD_REL.p = null; UPD_REL.at = 0; UPD.cand = null; UPD.avail = null; UPD.shell = null; S.updRepo = ''; S.updChecked = 0; S.updSeen = ''; S.shSeen = '';
     window.__rel.latest = APP_VERSION; window.__rel.current = APP_VERSION; window.__rel.newer = false; window.__rel.newLine = false; window.__rel.mode = 'installer';
-    window.__page.cmp = 1; window.__page.needsShell = false;
+    window.__page.cmp = 1; window.__page.needsShell = false; window.__page.version = APP_VERSION.replace(/\d+$/, n => +n + 1);   // по умолчанию найденная страница на единицу новее запущенной
     MODALS.slice().forEach(m => { try { m.close(); } catch (e) { } }); document.querySelectorAll('.backdrop').forEach(b => b.remove());
   });
   const calls = () => ev(() => ({ check: window.__calls.check, fromUrl: window.__calls.fromUrl.length, apply: window.__calls.apply.slice(), dl: window.__calls.dl, shApply: window.__calls.shApply }));
@@ -184,9 +184,47 @@ const FAKE = () => {
   ok(r.tok === 'tok1' && r.su === null && c.fromUrl === 1 && c.check === 0, 'старая оболочка без обновления оболочки: работает как раньше', [r, c]);
   await ev(() => { DESK.shellUpdate = window.__saveSu; });
   await reset();
-  await ev(() => { window.__page.cmp = 0; window.__rel.latest = '1.7.99'; });
+  await ev(() => { window.__page.cmp = 0; window.__page.version = APP_VERSION; window.__rel.latest = '1.7.99'; });
   r = await ev(async () => { const x = await updCheckBoth(); return { avail: UPD.avail, pg: !!x.pg }; });
   ok(r.pg && r.avail === null, 'архив той же сборки: найден, но «обновление доступно» не показывается', r);
+
+  console.log('— сравнение: сначала номер версии, потом отметка сборки (1.7.40)');
+  const cm = await ev(() => {
+    const cur = APP_VERSION, next = cur.replace(/\d+$/, n => +n + 1), prev = cur.replace(/\d+$/, n => Math.max(0, +n - 1));
+    return [
+      updCmp({ version: next, cmp: -1 }),            // номер новее, отметка старее: новее
+      updCmp({ version: prev, cmp: 1 }),             // номер старее, отметка новее: старее
+      updCmp({ version: cur, cmp: 1 }),              // номер тот же, отметка новее: пересобранный выпуск, новее
+      updCmp({ version: cur, cmp: 0 }),              // номер и отметка те же: та же сборка
+      updCmp({ version: cur, cmp: -1 }),             // номер тот же, отметка старее
+      updCmp({ cmp: 1 }), updCmp({ cmp: -1 }),       // номера нет (свой файл): по отметке
+      updCmp({ version: 'abc', cmp: 1 }),            // номер непонятный: по отметке
+      updCmp(null), updCmp({}),                      // нечего сравнивать: «та же»
+      updCmp({ version: 'v' + next, cmp: -1 }),      // с буквой v
+    ];
+  });
+  ok(JSON.stringify(cm) === JSON.stringify([1, -1, 1, 0, -1, 1, -1, 1, 0, 0, 1]), 'updCmp: номер важнее отметки, при равных номерах решает отметка', cm);
+  const fx = await ev(() => { const a = { version: APP_VERSION, cmp: 1 }; const b = updFix(a); const n = updFix(null); return [b === a, a.cmp, n]; });
+  ok(fx[0] && fx[1] === 1 && fx[2] === null, 'updFix правит cmp у самого найденного объекта и пропускает пустой', fx);
+  for (const [name, ver, shellCmp, avail, cmp] of [
+    ['версия новее, а отметка старее: предлагается', 'next', -1, true, 1],
+    ['версия старее, а отметка новее: не предлагается', 'prev', 1, false, -1],
+    ['та же версия, отметка новее (выпуск пересобран): предлагается', 'cur', 1, true, 1],
+    ['та же версия и та же отметка: не предлагается', 'cur', 0, false, 0],
+    ['номера у сборки нет: решает отметка', '', 1, true, 1]]) {
+    await reset();
+    await ev(([v, sc]) => {
+      const cur = APP_VERSION;
+      window.__page.version = v === 'next' ? cur.replace(/\d+$/, n => +n + 1) : v === 'prev' ? cur.replace(/\d+$/, n => Math.max(0, +n - 1)) : v === 'cur' ? cur : '';
+      window.__page.cmp = sc;
+    }, [ver, shellCmp]);
+    const r2 = await ev(async () => { const x = await updCheck({ su: null }); return { cmp: x && x.cmp, avail: !!UPD.avail }; });
+    ok(r2.cmp === cmp && r2.avail === avail, name, r2);
+  }
+  await reset();
+  await ev(() => { window.__page.version = APP_VERSION.replace(/\d+$/, n => +n + 1); window.__page.cmp = -1; window.__rel.latest = window.__page.version; window.__rel.newer = true; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg && x.pg.cmp, avail: !!UPD.avail }; });
+  ok(r.pg === 1 && r.avail, 'через «Обновить»: версия новее при старой отметке тоже ставится', r);
 
   console.log('— тихая проверка при запуске');
   await reset();

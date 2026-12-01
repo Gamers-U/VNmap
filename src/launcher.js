@@ -164,6 +164,15 @@ function updSkipPage(repo, su) {
   const c = cur ? updVerCmp(su.latest, cur) : null;
   return c !== null && c <= 0;
 }
+/** Новее ли найденная сборка той, что запущена. Сначала по номеру версии: он растёт только вперёд, и по нему не ошибиться, даже если
+    у одной версии отметки сборки разные. Номера равны или неизвестны (свой файл без номера, сборка не из выпуска): по отметке сборки,
+    её сравнила оболочка (c.cmp). Когда отметка одна на весь выпуск, равный номер и равная отметка это «та же сборка». */
+function updCmp(c) {
+  const known = !!APP_VERSION && APP_VERSION.charAt(0) !== '/';
+  const v = c && c.version && known ? updVerCmp(c.version, APP_VERSION) : null;
+  return v ? v : (c && typeof c.cmp === 'number' ? c.cmp : 0);
+}
+function updFix(c) { if (c) c.cmp = updCmp(c); return c; }
 /** Спрашивает GitHub о новой версии. Возвращает кандидата (его можно сразу устанавливать), null (выпуск не новее вашей версии,
     архив не скачивался) или бросает ошибку. opt.su: уже полученное описание выпуска (иначе спрашиваем у оболочки). */
 async function updCheck(opt) {
@@ -182,6 +191,7 @@ async function updCheck(opt) {
     try { c = await DESK.update.fromUrl(u, ''); break; } catch (e) { if (!first) first = e; }
   }
   if (!c) throw first;
+  updFix(c);
   S.updChecked = Date.now(); saveSettings();
   UPD.cand = c; UPD.avail = c.cmp > 0 && !c.needsShell ? c : null;
   if (typeof updateStatus === 'function') updateStatus();
@@ -254,8 +264,8 @@ function openUpdateDialog() {
           h('div', { class: 'row-actions left' }, h('button', { class: 'btn', disabled: st.busy, onclick: reset }, icon('reverse', 16), t('upd.reset')))));
       };
       const guard = async fn => { st.busy = true; st.err = ''; render(); try { await fn(); } catch (e) { st.err = deskErr(e); } st.busy = false; render(); };
-      const pickFile = () => guard(async () => { const c = await DESK.update.pickFile(); if (c) { st.cand = c; st.planAt = 0; } });
-      const fromUrl = () => guard(async () => { if (!st.url.trim()) throw new Error(t('upd.url.empty')); st.cand = await DESK.update.fromUrl(st.url.trim(), st.sha.trim()); st.planAt = 0; });
+      const pickFile = () => guard(async () => { const c = await DESK.update.pickFile(); if (c) { st.cand = updFix(c); st.planAt = 0; } });
+      const fromUrl = () => guard(async () => { if (!st.url.trim()) throw new Error(t('upd.url.empty')); st.cand = updFix(await DESK.update.fromUrl(st.url.trim(), st.sha.trim())); st.planAt = 0; });
       const apply = () => guard(async () => {
         /* всё несохранённое записываем до перезагрузки страницы */
         if (DS.path && DS.dirty) await deskSave({ silent: true });
