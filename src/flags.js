@@ -110,6 +110,18 @@ function flagAnalysis() {
   /* достижимость и «эхо» */
   const adj = new Map();
   for (const e of P.edges) { if (!nodeOf(e.from) || !nodeOf(e.to) || nodeOf(e.from).type === 'note' || nodeOf(e.to).type === 'note') continue; if (!adj.has(e.from)) adj.set(e.from, []); adj.get(e.from).push(e.to); }
+  if (typeof jumpAnalysis === 'function') {                    // переходы jump и call в тексте глав тоже ведут из блока в блок (у импортированных игр стрелок на карте может не быть)
+    try {
+      const link = (x, y) => { const a = nodeOf(x), b = nodeOf(y); if (!a || !b || a.type === 'note' || b.type === 'note') return; if (!adj.has(x)) adj.set(x, []); adj.get(x).push(y); }, seq = new Map();
+      for (const L of jumpAnalysis().links) { link(L.from, L.to); if (!seq.has(L.from)) seq.set(L.from, []); seq.get(L.from).push(...L.items); }
+      /* «call сцена1», «call сцена2» подряд в одном блоке: после возврата из первой игра идёт ко второй, поэтому путь есть и между самими сценами */
+      for (const [from, arr] of seq) {
+        const fl = (nodeOf(from).files || []);
+        arr.sort((a, b) => (fl.indexOf(a.file) - fl.indexOf(b.file)) || a.line - b.line);
+        arr.forEach((it, i) => { if (it.stmt === 'call' && it.toNode) for (let j = i + 1; j < arr.length; j++) if (arr[j].toNode) link(it.toNode.id, arr[j].toNode.id); });
+      }
+    } catch (e) { /* без переходов по коду */ }
+  }
   const reachCache = new Map();
   const reach = id => {
     if (reachCache.has(id)) return reachCache.get(id);
@@ -125,6 +137,7 @@ function flagAnalysis() {
     r.unreached = [];
     for (const s of sNodes) for (const u of uNodes) {
       if (s === u) continue;
+      if (typeof nodeIsHook === 'function' && (nodeIsHook(nodeOf(s)) || nodeIsHook(nodeOf(u)))) continue;          // метки, которые Ren'Py вызывает сам (after_load, splashscreen…): пути «от старта» к ним нет по устройству движка
       const ok = reach(s).has(u);
       /* выбор на самой стрелке: проверка в её конечном блоке достижима всегда, поэтому отдельных стрелок не рисуем */
       if (direct.has(s + '>' + u) && ok) continue;

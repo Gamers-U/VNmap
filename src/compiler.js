@@ -57,7 +57,7 @@ function cmpCollapseItems(items) {
   const hide = new Map();            // индекс первого скрытого → строка-замена; остальные скрытые: null
   for (const idx of groups.values()) {
     if (idx.length <= CMP_COLLAPSE_OVER) continue;
-    const hidden = idx.slice(CMP_COLLAPSE_KEEP), names = hidden.slice(0, 5).map(i => (/[«“]([^»”]*)[»”]/.exec(items[i].msg) || [])[1]).filter(Boolean).map(n => '«' + n + '»');
+    const hidden = idx.slice(CMP_COLLAPSE_KEEP), names = [...new Set(hidden.map(i => (/[«“]([^»”]*)[»”]/.exec(items[i].msg) || [])[1]).filter(Boolean))].slice(0, 5).map(n => '«' + n + '»');
     hide.set(hidden[0], { level: items[idx[0]].level, msg: t('cmp.collapse', hidden.length, idx.length, names.join(', ') || '…'), nodeId: null, fileId: null, line: 0, fix: null, collapsed: hidden.length });
     for (const i of hidden.slice(1)) hide.set(i, null);
   }
@@ -116,6 +116,9 @@ function compileProject(over, blobSet) {
       for (let more = true; more;) { more = false; for (const L of links) if (reach.has(L.from) && !reach.has(L.to)) { reach.add(L.to); viaCode.add(L.to); more = true; } }
     } catch (e) { /* без переходов по коду */ }
   }
+  const textOut = new Set();                 // блоки, из которых в тексте уходит jump или call: игра с них идёт дальше, даже если стрелки на карте нет
+  if (typeof jumpAnalysis === 'function') { try { for (const L of jumpAnalysis().links) textOut.add(L.from); } catch (e) { /* без переходов по коду */ } }
+  for (const n of real) if ((n.files || []).some(f => /^[ \t]*(?:jump|call)\s+expression\b/m.test(String(f.script || '')))) textOut.add(n.id);
   rest.filter(n => !nodeIsHook(n) && !viaCode.has(n.id)).forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
   if (viaCode.size) add('info', t('cmp.unreach.code', viaCode.size));
   for (const n of real) for (const f of n.files || []) {                  // черновики ИИ с пометкой, которые автор ещё не перечитал
@@ -460,7 +463,7 @@ function compileProject(over, blobSet) {
     }
     const outs = outsOf.get(n.id);
     if (!outs.length) {
-      if (n.type !== 'ending' && reachable.has(n.id)) add('warn', t('cmp.deadend', n.title), { node: n });
+      if (n.type !== 'ending' && reachable.has(n.id) && !textOut.has(n.id)) add('warn', t('cmp.deadend', n.title), { node: n });
       body.push('return');
     } else if (outs.length === 1) {
       const ch = edgeChoice(outs[0]);

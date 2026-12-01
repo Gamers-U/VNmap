@@ -52,7 +52,7 @@ Object.assign(D, {
   'cu.l.label': ['Свой код, файл «{1}»: метка «{0}» есть и в нём, и в главах. Ren\'Py не примет две одинаковые метки.', 'Custom code, file “{1}”: the label “{0}” is both in it and in the chapters. Ren\'Py does not accept two identical labels.'],
   'cu.l.screen': ['Свой код, файл «{1}»: экран «{0}» уже пишет сборка (game/{2}). Оставьте одно определение.', 'Custom code, file “{1}”: the screen “{0}” is already written by the build (game/{2}). Keep one definition.'],
   'cu.l.renamed': ['Свой код: файл «{0}» назван так же, как файл сборки, записан как game/{1}.', 'Custom code: the file “{0}” has the same name as a build file, written as game/{1}.'],
-  'cu.l.std': ['Свой код: game/{0}.rpy заменит стандартный файл Ren\'Py с таким именем, если положить игру в готовый проект.', 'Custom code: game/{0}.rpy replaces the standard Ren\'Py file of this name if you put the game into an existing project.'],
+  'cu.l.std': ['Свой код: если положить игру в готовый проект Ren\'Py, эти файлы заменят стандартные с такими же именами: {0}.', 'Custom code: if you put the game into an existing Ren\'Py project, these files replace the standard ones of the same name: {0}.'],
   'cu.l.empty': ['Свой код: файл «{0}» пустой, в игру не записан.', 'Custom code: the file “{0}” is empty and was not written.'],
   'cu.l.done': ['Свой код: записано файлов {0} (game/, как есть).', 'Custom code: files written {0} (game/, as they are).'],
   /* импорт .rpy */
@@ -133,7 +133,7 @@ function ccFlattenInit(lines) {
 function ccScan(text) {
   const r = { names: new Set(), defs: [], chars: new Set(), images: new Set(), imgTags: new Set(), labels: new Set(), screens: new Set() };
   const lines = ccFlattenInit(ccNorm(text).split('\n')), ins = ccInString(lines).flags;
-  let inPy = false, pyInd = -1;
+  let inPy = false, pyInd = -1, off = 0;                   // off: «init offset = N» сдвигает очерёдность всего, что ниже в файле
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (ins[i] || !l.trim() || /^\s*#/.test(l)) continue;
@@ -142,10 +142,11 @@ function ccScan(text) {
       inPy = false; pyInd = -1;
       let m;
       if (/^(?:init(?:\s+-?\d+)?\s+)?python(?:\s+[^:]*)?:\s*(?:#.*)?$/.test(l)) { inPy = true; continue; }
-      if ((m = /^(define|default)\s+(?:-?\d+\s+)?([A-Za-z_][\w.]*)\s*[+\-]?=\s*(.*)$/.exec(l))) {
-        const full = m[2], base = full.split('.')[0];
-        r.names.add(base); r.defs.push({ name: full, kind: m[1], line: i + 1 });
-        if (full === base && /^Character\s*\(/.test(m[3].trim())) r.chars.add(base);
+      if ((m = /^init\s+offset\s*=\s*(-?\d+)\s*(?:#.*)?$/.exec(l))) { off = +m[1]; continue; }
+      if ((m = /^(define|default)\s+(?:(-?\d+)\s+)?([A-Za-z_][\w.]*)\s*[+\-]?=\s*(.*)$/.exec(l))) {
+        const full = m[3], base = full.split('.')[0];
+        r.names.add(base); r.defs.push({ name: full, kind: m[1], line: i + 1, prio: off + (m[2] ? +m[2] : 0) });
+        if (full === base && /^Character\s*\(/.test(m[4].trim())) r.chars.add(base);
         continue;
       }
       if ((m = /^transform\s+([A-Za-z_]\w*)/.exec(l))) { r.names.add(m[1]); continue; }
@@ -206,12 +207,12 @@ function ccLintFile(f, add) {
 function ccEmit(cc, R, add, ctx) {
   if (!cc || !cc.files.length) return;
   const taken = new Set(R.files.map(f => f.path.toLowerCase())); taken.add('game/languages.rpy');
-  const defsBy = new Map();
+  const defsBy = new Map(), stdNames = [];
   let n = 0;
   for (const f of cc.files) {
     if (!f.text.trim()) { add('info', t('cu.l.empty', f.name)); continue; }
     ccLintFile(f, add);
-    for (const d of f.sc.defs) { if (!defsBy.has(d.name)) defsBy.set(d.name, []); defsBy.get(d.name).push(f.name); }
+    for (const d of f.sc.defs) { const k = d.name + '\u0000' + (d.prio || 0); if (!defsBy.has(k)) defsBy.set(k, []); defsBy.get(k).push(f.name); }          // одно имя с разной очерёдностью (init offset) в разных файлах не повтор: так устроены стандартные gui.rpy, options.rpy и screens.rpy
     for (const tag of f.sc.chars) if (ctx.charTags.has(tag)) add('warn', t('cu.l.regchar', tag, f.name));
     for (const d of f.sc.defs) if (!f.sc.chars.has(d.name) && ctx.varNames.has(d.name)) add('warn', t('cu.l.regvar', d.name, f.name));
     for (const lb of f.sc.labels) if (ctx.ownLabels.has(lb)) add('warn', t('cu.l.label', lb, f.name));
@@ -223,11 +224,12 @@ function ccEmit(cc, R, add, ctx) {
       add('info', t('cu.l.renamed', f.name, p.slice(5))); path = p;
     }
     taken.add(path.toLowerCase());
-    if (CC_STANDARD.has(f.name.toLowerCase())) add('info', t('cu.l.std', f.name.toLowerCase()));
+    if (CC_STANDARD.has(f.name.toLowerCase())) stdNames.push('game/' + f.name.toLowerCase() + '.rpy');
     R.files.push({ path, text: f.text.replace(/\s+$/, '') + '\n', custom: true });
     n++;
   }
-  for (const [name, files] of defsBy) if (files.length > 1) add('warn', t('cu.l.dup', name, files.length === 2 && files[0] === files[1] ? t('cu.same.file', files[0]) : [...new Set(files)].join(', ')));
+  for (const [key, files] of defsBy) if (files.length > 1) add('warn', t('cu.l.dup', key.split('\u0000')[0], files.length === 2 && files[0] === files[1] ? t('cu.same.file', files[0]) : [...new Set(files)].join(', ')));
+  if (stdNames.length) add('info', t('cu.l.std', stdNames.join(', ')));
   if (n) add('info', t('cu.l.done', n));
 }
 
