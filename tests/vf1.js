@@ -8,7 +8,7 @@ const { launch, ok, done } = require('./lib.js');
 
   console.log('— подключение');
   const wire = await ev(() => ({
-    tool: !!TOOL_ITEMS.find(x => x.id === 'voicefresh'), cmd: palCommands().some(c => c.title === t('vf.btn')),
+    tool: !!TOOL_ITEMS.find(x => x.id === 'voicefresh'), cmd: palCommands().some(c => c.title.startsWith(t('vf.btn'))),
     en: Object.keys(D).filter(k => /^(vf\.|vc\.fresh|vc\.col\.fresh)/.test(k)).filter(k => /[А-Яа-яЁё]/.test(D[k][1] || (Array.isArray(D[k][1]) ? D[k][1].join('') : ''))),
     enPl: Object.keys(D).filter(k => /^vf\./.test(k) && Array.isArray(D[k][1])).filter(k => D[k][1].some(x => /[А-Яа-яЁё]/.test(x))),
     empty: Object.keys(D).filter(k => /^vf\./.test(k) && (!D[k][0] || !D[k][1])),

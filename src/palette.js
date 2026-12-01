@@ -17,7 +17,7 @@ Object.assign(D, {
   'pal.cmds': ['Что можно сделать', 'What you can do'],
   'pal.nav': ['выбор', 'select'], 'pal.go': ['перейти', 'go'], 'pal.open': ['открыть', 'open'], 'pal.tab': ['вкладка', 'tab'],
   'pal.prefix': ['> команды  @ персонажи  # флаги', '> commands  @ characters  # flags'],
-  'pal.add': ['Добавить: {0}', 'Add: {0}'], 'pal.reg': ['Реестр: {0}', 'Registry: {0}'], 'pal.lang': ['Сменить язык интерфейса', 'Switch interface language'],
+  'pal.add': ['Добавить: {0}', 'Add: {0}'], 'pal.in': ['в «{0}»', 'in “{0}”'], 'pal.reg': ['Реестр: {0}', 'Registry: {0}'], 'pal.lang': ['Сменить язык интерфейса', 'Switch interface language'],
   'pal.layer.echo': ['Показать или скрыть «эхо» флагов', 'Show or hide flag echoes'], 'pal.layer.jumps': ['Показать или скрыть стрелки из кода', 'Show or hide arrows from code'],
   'pal.uses': ['используется в блоках: {0}', 'used in blocks: {0}'], 'pal.speaks': ['реплик: {0}', 'lines: {0}'], 'pal.nouse': ['нигде не используется', 'not used anywhere'],
 });
@@ -56,7 +56,10 @@ function palCommands() {
     const isTool = !!id && TOOL_ITEMS.some(x => x.id === id);                                       // функции из «Инструментов» считает toolRun, остальное считаем здесь
     const c = { title, ic, run: isTool ? run : () => { useTick('cmd:' + (id || title), title, 'cmd'); run(); }, kw: (kw || '') + ' ' + title, kbd, id }; c.kw += ' ' + palIntentKw(c); L.push(c);
   };
-  for (const x of TOOL_ITEMS) if (uiShow(x.id)) add(t(x.key), x.ic, () => toolRun(x, anchor()), x.kw || '', x.kbd, x.id);
+  for (const x of TOOL_ITEMS) if (uiShow(x.id)) {
+    const host = TOOL_ALIAS[x.id] && TOOL_ITEMS.find(y => y.id === TOOL_ALIAS[x.id]);                      // слитая функция: рядом название окна, в котором она теперь живёт (1.7.68)
+    add(t(x.key) + (host && x.id !== 'whoami' ? ' · ' + t('pal.in', x.id === 'weight' ? t('pal.reg', t('reg.tab.weight')) : t(host.key).replace(/[….]+$/, '')) : ''), x.ic, () => toolRun(x, anchor()), x.kw || '', x.kbd, x.id);
+  }
   for (const tp of NODE_TYPES) add(t('pal.add', t('type.' + tp)), TYPE_ICON[tp], () => addNodeAtCenter(tp), 'add new block создать добавить блок ' + t('type.' + tp));
   add(t('c.fit'), 'fit', () => fitAll(), 'fit zoom map показать всю карту масштаб', 'F');
   add(t('ui.pin.add'), 'pin', () => openSettingsWindow('bar'), 'pin pinned toolbar button закрепить закрепление функцию кнопку панель вынести на панель');

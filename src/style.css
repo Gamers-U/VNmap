@@ -875,6 +875,7 @@ tr.rt-r:hover td{background:var(--hover)}
 .rt-c-who{width:150px}
 .rt-c-who:not(.off):not(.editing){cursor:text}
 .rt-c-text{cursor:text}
+@media (max-width:560px){.rt-c-blk{width:110px;max-width:110px}.rt-c-who{width:100px}.rt-c-text{min-width:230px}}      /* телефон: текст реплики не сжимается до узкой полоски, таблица прокручивается вбок (1.7.68) */
 .rt-c-w{width:52px;text-align:right;color:var(--text3);font-variant-numeric:tabular-nums}
 .rt-blk{display:block;max-width:100%;border:0;background:none;color:var(--text2);font:inherit;font-size:12.5px;text-align:left;padding:0;cursor:pointer;line-height:1.3}
 .rt-blk .b1,.rt-blk .b2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

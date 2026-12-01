@@ -4,6 +4,9 @@
    Ничего не пишет на диск: результат показывает окно «Сборка» и упаковывает в ZIP. */
 
 const CMP_NOT_SPEAKER = new Set('label scene show hide play stop queue with menu jump call return if elif else while for pass python init define default image transform screen style voice window pause nvl narrator extend centered vcentered renpy translate layeredimage camera on at as behind onlayer zorder expression not rpy testcase'.split(' '));
+/** Слова экранов и стилей, за которыми стоит строка в кавычках («textbutton "…"», «blend "multiply"», «style_prefix "quick"», «idle_color "#fff"»): это не реплика (1.7.68). */
+const CMP_SCREEN_WORDS = new Set('textbutton imagebutton text add key button hbox vbox frame fixed grid viewport side bar vbar input timer blend use tooltip'.split(' '));
+const cmpNotSpeaker = w => CMP_NOT_SPEAKER.has(w) || CMP_SCREEN_WORDS.has(w) || /_(?:color|prefix|outlines|font|align|xalign|yalign|size|bar|image)$/.test(w);
 const CMP_KNOWN_FX = new Set(['dissolve', 'fade', 'None', 'pixellate', 'move', 'moveinright', 'moveinleft', 'moveintop', 'moveinbottom', 'moveoutright', 'moveoutleft', 'ease', 'easeinright', 'easeinleft', 'hpunch', 'vpunch', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'irisout', 'irisin', 'blinds', 'squares', 'zoomin', 'zoomout', 'zoominout', 'vpunch']);
 const RE_AUDIO = /^(\s*)(?:play|queue)\s+(?:music|sound|audio|voice)\s+(?:\[\s*)?(["'])([^"'\\]+)\2/;
 const RE_VOICE = /^(\s*)voice\s+(["'])([^"'\\]+)\2/;
@@ -119,7 +122,13 @@ function compileProject(over, blobSet) {
   const textOut = new Set();                 // блоки, из которых в тексте уходит jump или call: игра с них идёт дальше, даже если стрелки на карте нет
   if (typeof jumpAnalysis === 'function') { try { for (const L of jumpAnalysis().links) textOut.add(L.from); } catch (e) { /* без переходов по коду */ } }
   for (const n of real) if ((n.files || []).some(f => /^[ \t]*(?:jump|call)\s+expression\b/m.test(String(f.script || '')))) textOut.add(n.id);
-  rest.filter(n => !nodeIsHook(n) && !viaCode.has(n.id)).forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  { const lost = rest.filter(n => !nodeIsHook(n) && !viaCode.has(n.id));
+    let links = []; if (typeof jumpAnalysis === 'function') { try { links = jumpAnalysis().links; } catch (e) { links = []; } }
+    const adj = id => { const r = (outsOf.get(id) || []).map(e => e.to); for (const L of links) if (L.from === id) r.push(L.to); return r; };
+    if (typeof anUnreachRoots === 'function') {                                                          // сообщение о корне, остальные блоки той же цепочки считаются в нём (1.7.67)
+      for (const { node: n, more } of anUnreachRoots(lost, adj)) add('warn', more.length ? t('cmp.unreach.more', n.title, more.length, more.slice(0, 3).map(x => '«' + x.title + '»').join(', ') + (more.length > 3 ? ' …' : '')) : t('cmp.unreach', n.title), { node: n });
+    } else lost.forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  }
   if (viaCode.size) add('info', t('cmp.unreach.code', viaCode.size));
   for (const n of real) for (const f of n.files || []) {                  // черновики ИИ с пометкой, которые автор ещё не перечитал
     const ai = String(f.script || '').split('\n').findIndex(l => /ИИ-черновик/.test(l));
@@ -322,11 +331,16 @@ function compileProject(over, blobSet) {
       if (!usedImgs.has(nm)) usedImgs.set(nm, { kind: u.kind, tag: u.name, expr: u.expr || '', refs: [] });
       usedImgs.get(nm).refs.push(ref);
     });
+    let skipInd = -1;                                                  // внутри блока screen, style, transform, show: …: слова-свойства («idle "…"», «blend "…"») не реплики (1.7.68)
     for (const l of out) {
+      const ind = l.length - l.replace(/^[ \t]+/, '').length;
+      let inBlk = false;
+      if (skipInd >= 0) { if (!l.trim() || ind > skipInd) inBlk = true; else skipInd = -1; }
+      if (!inBlk && /^\s*(?:screen|style|transform|init|python|layeredimage|translate|image|show|scene|hide|camera)\b.*:\s*(?:#.*)?$/.test(l)) skipInd = ind;
       let m = /^\s*(?:jump|call)\s+(?!(?:expression|screen)\b)([A-Za-z_]\w*)(?=\s|\(|#|$)/.exec(l);
       if (m && !/^\s*#/.test(l)) jumps.push({ to: m[1], ref, kw: l.trim().split(/\s/)[0] });
       m = /^\s*([A-Za-z_]\w*)(?:\s+[\w@.]+)*\s+"/.exec(l);
-      if (m && !CMP_NOT_SPEAKER.has(m[1]) && !known.has(m[1]) && !unknownSpk.has(m[1])) unknownSpk.set(m[1], ref);
+      if (!inBlk && m && !cmpNotSpeaker(m[1]) && !known.has(m[1]) && !unknownSpk.has(m[1])) unknownSpk.set(m[1], ref);
     }
     if (!out.length) emptyFiles.push(ref);
   }

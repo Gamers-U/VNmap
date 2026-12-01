@@ -21,6 +21,7 @@ Object.assign(D, {
   /* тексты находок */
   'an.c.nostart': ['Стартовый блок не указан, а блоков, с которых может начаться игра, {0}. Отметьте стартовый в окне блока.', 'No start block is set and there are {0} blocks the game could begin with. Mark one in the block window.'],
   'an.c.unreach': ['Блок «{0}» недостижим: к нему не ведёт ни один путь от начала игры', 'Block “{0}” is unreachable: no path from the start leads to it'],
+  'an.c.unreach.more': ['Блок «{0}» недостижим: к нему не ведёт ни один путь от начала игры. Вместе с ним недостижимы ещё блоки, которые идут только от него: {1} ({2}). Достаточно подвести путь к «{0}»', 'Block “{0}” is unreachable: no path from the start leads to it. {1} more blocks that follow only from it are unreachable with it ({2}). It is enough to lead a path to “{0}”'],
   'an.c.endout': ['У концовки «{0}» есть стрелки дальше, хотя игра на ней должна заканчиваться', 'Ending “{0}” has outgoing arrows although the game should end there'],
   'an.c.deadend': ['Блок «{0}» ничем не продолжается: нет стрелок дальше и в скрипте нет return, jump или call', 'Block “{0}” leads nowhere: no outgoing arrows and no return, jump or call in the script'],
   'an.c.forkfew': ['Развилка «{0}» ведёт меньше чем в два разных блока, выбора у игрока нет', 'Fork “{0}” leads to fewer than two different blocks, so the player has no choice'],

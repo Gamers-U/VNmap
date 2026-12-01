@@ -322,6 +322,21 @@ function anSpeech() {
   return map;
 }
 
+/** Из недостижимых блоков оставляет «корни»: блоки, в которые не ведёт переход от другого недостижимого блока (в замкнутом круге из недостижимых — первый по порядку). Остальные идут только от корней и недостижимы вместе с ними (1.7.67).
+    nodes — недостижимые блоки в порядке показа, outOf(id) — id блоков, куда из блока можно перейти. Возвращает [{ node, more: [блоки, недостижимые вместе с корнем] }]. */
+function anUnreachRoots(nodes, outOf) {
+  const inU = new Set(nodes.map(n => n.id)), byId = new Map(nodes.map(n => [n.id, n])), hasIn = new Set();
+  for (const n of nodes) for (const to of outOf(n.id) || []) if (to !== n.id && inU.has(to)) hasIn.add(to);
+  const covered = new Set(), roots = [];
+  const claim = root => {
+    const more = [], q = [root.id]; covered.add(root.id);
+    while (q.length) { const x = q.shift(); for (const to of outOf(x) || []) if (inU.has(to) && !covered.has(to)) { covered.add(to); more.push(byId.get(to)); q.push(to); } }
+    roots.push({ node: root, more });
+  };
+  for (const n of nodes) if (!hasIn.has(n.id)) claim(n);
+  for (const n of nodes) if (!covered.has(n.id)) claim(n);
+  return roots;
+}
 /* ---------- проверка сюжета ---------- */
 const AN_STD_LABELS = new Set(['start', ...RPY_HOOK_LABELS]);
 const AN_ENGINE_VARS = new Set(['quick_menu']);      // переменные, которые читают стандартные экраны Ren'Py: из сюжета их можно и не трогать
@@ -334,9 +349,9 @@ function anChecks() {
   /* старт и достижимость */
   const starts = A.starts;
   if (!P.startId && starts.length !== 1) push('warn', 'nostart', t('an.c.nostart', starts.length), { key: 'nostart' });
-  for (const n of real) {
-    if (n.unlock || nodeIsHook(n)) continue;
-    if (!A.reached.has(n.id)) push('warn', 'unreach', t('an.c.unreach', nn(n)), { nodeId: n.id, key: 'unreach|' + n.id });
+  { const lost = real.filter(n => !n.unlock && !nodeIsHook(n) && !A.reached.has(n.id));
+    for (const { node: n, more } of anUnreachRoots(lost, id => (G.out.get(id) || []).map(o => o.to)))
+      push('warn', 'unreach', more.length ? t('an.c.unreach.more', nn(n), more.length, more.slice(0, 3).map(x => '«' + nn(x) + '»').join(', ') + (more.length > 3 ? ' …' : '')) : t('an.c.unreach', nn(n)), { nodeId: n.id, key: 'unreach|' + n.id });
   }
   /* тупики и развилки */
   for (const n of real) {

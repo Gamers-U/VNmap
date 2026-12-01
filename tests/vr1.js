@@ -40,7 +40,7 @@ function makeWav(file) {
     const keys = Object.keys(D).filter(k => /^(vr\.|tw\.voicerec\.)/.test(k)), bad = k => { const v = D[k][1]; return Array.isArray(v) ? v.some(x => /[А-Яа-яЁё]/.test(x)) : /[А-Яа-яЁё]/.test(v); };
     const lsn = TOUR_LESSONS.find(l => l.id === 'voicerec');
     return {
-      tool: !!TOOL_ITEMS.find(x => x.id === 'voicerec'), cmd: palCommands().some(c => c.title === t('vr.btn')), n: keys.length,
+      tool: !!TOOL_ITEMS.find(x => x.id === 'voicerec'), cmd: palCommands().some(c => c.title.startsWith(t('vr.btn'))), n: keys.length,
       en: keys.filter(bad), empty: keys.filter(k => !D[k][0] || !D[k][1]),
       lesson: !!lsn, spec: !!TW_SPEC.voicerec, steps: twBuild('voicerec').length, strip: TOOL_ALIAS.voicerec === 'voicesheet' && UI_STRIP.some(g => g.id === 'text' && g.items.includes('voicesheet')), lvl: Array.isArray(UI_LVL.voicerec), kw: !!PAL_INTENT.voicerec,
       twMissing: [1, 2, 3, 4].filter(i => !D['tw.voicerec.' + i] || !D['tw.voicerec.' + i + '.p']).length, twTask: !!D['tw.voicerec.4.t'],
