@@ -253,6 +253,7 @@ function openUpdateDialog() {
           body.append(h('div', { class: 'upd-cand' },
             h('div', { class: 'upd-row' }, h('b', c.version ? t('upd.found', c.version) + ' (' + c.build + ')' : t('upd.found.nov', c.build)), h('span', { class: 'upd-badge ' + (c.cmp > 0 ? 'on' : 'warn') }, lab)),
             h('div', { class: 'hint' }, t('upd.cand.meta', fmtBytes(c.size), c.source, updShort(c.sha256))),
+            c.verified ? h('div', { class: 'hint upd-ver' }, icon('check', 14), ' ' + t('upd.verified')) : null,
             c.needsShell ? h('div', { class: 'upd-err' }, icon('alert', 16), h('span', t('upd.needs'))) : null,
             h('div', { class: 'upd-warn' }, icon('alert', 16), h('span', t('upd.warn'))),
             h('div', { class: 'row-actions' }, h('div', { class: 'grow' }),
@@ -260,13 +261,17 @@ function openUpdateDialog() {
               h('button', { class: 'btn primary', disabled: st.busy || c.needsShell, onclick: apply }, icon('check', 16), c.cmp > 0 ? t('upd.install') : c.cmp === 0 ? t('upd.reinstall') : t('upd.downgrade')))));
         }
         /* откат */
-        if (act) body.append(h('div', { class: 'upd-sec' }, h('div', { class: 'upd-h' }, t('upd.rollback')), h('div', { class: 'hint' }, t('upd.rollback.h')),
-          h('div', { class: 'row-actions left' }, h('button', { class: 'btn', disabled: st.busy, onclick: reset }, icon('reverse', 16), t('upd.reset')))));
+        const prev = I.prev && typeof DESK.update.rollback === 'function' ? I.prev : null;
+        if (act || prev) body.append(h('div', { class: 'upd-sec' }, h('div', { class: 'upd-h' }, t('upd.rollback')), h('div', { class: 'hint' }, t(prev ? 'upd.rollback.h2' : 'upd.rollback.h')),
+          h('div', { class: 'row-actions left' },
+            prev ? h('button', { class: 'btn', disabled: st.busy, onclick: rollbackPrev }, icon('reverse', 16), t('upd.back.btn', prev.version || prev.build)) : null,
+            act ? h('button', { class: 'btn', disabled: st.busy, onclick: reset }, icon('reverse', 16), t('upd.reset')) : null)));
       };
       const guard = async fn => { st.busy = true; st.err = ''; render(); try { await fn(); } catch (e) { st.err = deskErr(e); } st.busy = false; render(); };
       const pickFile = () => guard(async () => { const c = await DESK.update.pickFile(); if (c) { st.cand = updFix(c); st.planAt = 0; } });
       const fromUrl = () => guard(async () => { if (!st.url.trim()) throw new Error(t('upd.url.empty')); st.cand = updFix(await DESK.update.fromUrl(st.url.trim(), st.sha.trim())); st.planAt = 0; });
       const apply = () => guard(async () => {
+        await satCloseForUpdate();                          // вынесенные окна закрываем до сохранения: их правки уходят в проект
         /* всё несохранённое записываем до перезагрузки страницы */
         if (DS.path && DS.dirty) await deskSave({ silent: true });
         flushHistory(); saveNow();
@@ -275,7 +280,13 @@ function openUpdateDialog() {
       });
       const reset = async () => {
         if (!(await confirmDlg({ title: t('upd.reset.q'), text: t('upd.reset.t'), ok: t('upd.reset') }))) return;
-        guard(async () => { flushHistory(); saveNow(); if (DS.path && DS.dirty) await deskSave({ silent: true }); await DESK.update.reset(); });
+        guard(async () => { await satCloseForUpdate(); flushHistory(); saveNow(); if (DS.path && DS.dirty) await deskSave({ silent: true }); await DESK.update.reset(); });
+      };
+      /* вернуться на прошлое рабочее обновление (оно хранится рядом, пока не поставлено новое) */
+      const rollbackPrev = async () => {
+        const pv = st.info && st.info.prev; if (!pv) return;
+        if (!(await confirmDlg({ title: t('upd.back.q', pv.version || pv.build), text: t('upd.back.t'), ok: t('upd.back') }))) return;
+        guard(async () => { await satCloseForUpdate(); flushHistory(); saveNow(); if (DS.path && DS.dirty) await deskSave({ silent: true }); await DESK.update.rollback(); toast(t('upd.restarting'), 6000); });
       };
       DESK.update.info().then(i => { st.info = i; render(); updProbe(st, render); }).catch(e => { st.err = deskErr(e); st.info = { active: null, shell: '?', electron: '?', url: '' }; render(); });
       render();
@@ -291,5 +302,9 @@ function deskNotice(n) {
   if (!n) return;
   if (n.updated) toast(t('upd.done', n.updated), 7000);
   else if (n.reset) toast(t('upd.reset.done'), 6000);
-  else if (n.rolledBack) toast(t('upd.rolledback', n.rolledBack), 12000);
+  else if (n.back) toast(t('upd.back.done', n.version || n.back), 7000);
+  else if (n.rolledBack) {
+    const to = n.to && (n.to.version || n.to.build);
+    toast(n.auto ? (to ? t('upd.rolledback.auto.to', n.rolledBack, to) : t('upd.rolledback.auto', n.rolledBack)) : (to ? t('upd.rolledback.to', n.rolledBack, to) : t('upd.rolledback', n.rolledBack)), 14000);
+  }
 }

@@ -98,6 +98,7 @@ class Updater {
   constructor({ bundledDir, userData, bridge, shellVersion }) {
     this.bundledDir = bundledDir;
     this.root = path.join(userData, 'app-update');
+    this.prevDir = this.root + '.prev';            // прошлое обновление, которое уже работало: к нему можно вернуться (1.7.41)
     this.bridge = bridge;
     this.shellVersion = String(shellVersion || '');
   }
@@ -129,11 +130,40 @@ class Updater {
     }
     await fsp.writeFile(path.join(tmp, 'update.json'), JSON.stringify({ build: cand.build, version: cand.version, sha256: cand.sha256, source: String(source || '').slice(0, 300), time: new Date().toISOString(), booted: false, shell: this.shellVersion }, null, 1));
     await fsp.rm(old, { recursive: true, force: true });
+    const was = this.active();                                    // то, что работало до этой установки
     if (fs.existsSync(this.root)) await fsp.rename(this.root, old);
     await fsp.rename(tmp, this.root);
-    await fsp.rm(old, { recursive: true, force: true });
+    if (was && was.booted && fs.existsSync(old)) { await fsp.rm(this.prevDir, { recursive: true, force: true }); await fsp.rename(old, this.prevDir); }   // рабочее обновление остаётся запасным
+    else await fsp.rm(old, { recursive: true, force: true });                                                                                              // а то, что ни разу не запускалось, запасным быть не может
   }
-  async reset() { await fsp.rm(this.root, { recursive: true, force: true }); }
+  /** Вернуться на встроенную страницу: и обновление, и запасное убираются. */
+  async reset() { await fsp.rm(this.root, { recursive: true, force: true }); await fsp.rm(this.prevDir, { recursive: true, force: true }); }
+  /** Запасное (прошлое рабочее) обновление: { build, version, needs } или null. Годится, только если оно новее встроенной страницы
+      (иначе «встроенная» и так лучше) и подходит этой оболочке. */
+  prevInfo() {
+    const st = this._stampOf(path.join(this.prevDir, 'index.html'));
+    if (!st || st.needs > this.bridge) return null;
+    const b = this.bundled();
+    if (b && b.build && compareBuild(st.build, b.build) <= 0) return null;
+    return { build: st.build, version: st.version, needs: st.needs };
+  }
+  /** Запасное обновление становится рабочим, а то, что было, удаляется. Возвращает { build, version } или бросает 'no-prev'. */
+  async rollbackToPrev() {
+    const pv = this.prevInfo(); if (!pv) throw new Error('no-prev');
+    await fsp.rm(this.root, { recursive: true, force: true });
+    await fsp.rename(this.prevDir, this.root);
+    const m = this._meta() || {}; m.booted = true; m.rolledBackAt = new Date().toISOString();       // оно уже запускалось у этого человека
+    try { await fsp.writeFile(path.join(this.root, 'update.json'), JSON.stringify(m, null, 1)); } catch (e) { /* не страшно */ }
+    return { build: pv.build, version: pv.version };
+  }
+  /** Установленное обновление не запустилось: возвращаем запасное, а если его нет, встроенную страницу.
+      Возвращает { build (не запустившееся), to: { build, version } | null }  или null, если обновления не было. */
+  async failActive() {
+    const a = this.active(); if (!a) return null;
+    let to = null;
+    try { to = await this.rollbackToPrev(); } catch (e) { await fsp.rm(this.root, { recursive: true, force: true }); }
+    return { build: a.build, version: a.version, to };
+  }
   /** Установленное «страничное» обновление устарело относительно встроенной страницы. Так бывает после обновления оболочки:
       новая оболочка принесла свежую страницу, а старое обновление лежит в папке данных и перекрыло бы её.
       Если обновление поставили под этой же оболочкой (в том числе нарочно более старое), оно остаётся. */
@@ -155,13 +185,18 @@ class Updater {
     if (!fs.existsSync(this.root)) return null;
     const a = this.active();
     if (a && a.booted) return null;
-    try { fs.rmSync(this.root, { recursive: true, force: true }); } catch (e) { /* ничего */ }
-    return a ? { rolledBack: a.build } : null;
+    let to = null;
+    try {                                                              // запасное обновление, если оно есть и годится, иначе встроенная страница
+      const pv = this.prevInfo();
+      if (pv) { fs.rmSync(this.root, { recursive: true, force: true }); fs.renameSync(this.prevDir, this.root); const m = this._meta() || {}; m.booted = true; fs.writeFileSync(path.join(this.root, 'update.json'), JSON.stringify(m, null, 1)); to = { build: pv.build, version: pv.version }; }
+      else fs.rmSync(this.root, { recursive: true, force: true });
+    } catch (e) { try { fs.rmSync(this.root, { recursive: true, force: true }); } catch (x) { /* ничего */ } }
+    return a ? { rolledBack: a.build, version: a.version, to } : null;
   }
   /** При запуске: если встроенная страница не старее установленного обновления и оболочка с тех пор сменилась — убираем обновление. true, если убрали. */
   dropSuperseded() {
     if (!this.supersededByBundled()) return false;
-    try { fs.rmSync(this.root, { recursive: true, force: true }); return true; } catch (e) { return false; }
+    try { fs.rmSync(this.root, { recursive: true, force: true }); fs.rmSync(this.prevDir, { recursive: true, force: true }); return true; } catch (e) { return false; }
   }
 }
 

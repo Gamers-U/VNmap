@@ -8,7 +8,7 @@ const { launch, ok, done } = require('./lib.js');
 
 /** Подставная оболочка: считает вызовы; ответы GitHub задаются из страницы через window.__rel / __page / __fail. */
 const FAKE = () => {
-  const calls = { check: 0, fromUrl: [], apply: [], dl: 0, shApply: 0, info: 0, reset: 0 };
+  const calls = { check: 0, fromUrl: [], apply: [], dl: 0, shApply: 0, info: 0, reset: 0, rollback: 0, satClose: 0, order: [] };
   window.__calls = calls;
   window.__delay = 0;
   window.__fail = {};
@@ -20,12 +20,13 @@ const FAKE = () => {
   window.vnDesktop = {
     isDesktop: true, platform: 'linux', version: '1.7.38', bridge: 12, frameless: false,
     onCommand() { }, onOpenFile() { }, setLang: nop, setState: nop, unbind: nop, ready: () => Promise.resolve({ version: '1.7.38' }), openExternal: nop,
-    win: ns({ info: () => Promise.resolve({ h: 15, platform: 'linux' }) }), sat: ns({ tools: [] }), gd: ns({ status: () => Promise.resolve({ signedIn: false }) }), gh: ns({ status: () => Promise.resolve({ hasToken: false, login: '', app: {} }) }), pf: ns({}), snap: ns({}), notify: ns({}), renpy: ns({}), ai: ns({}), hw: ns({}), ol: ns({}),
+    win: ns({ info: () => Promise.resolve({ h: 15, platform: 'linux' }) }), sat: ns({ tools: [], closeAll: async () => { calls.satClose++; calls.order.push('satClose'); return 2; } }), gd: ns({ status: () => Promise.resolve({ signedIn: false }) }), gh: ns({ status: () => Promise.resolve({ hasToken: false, login: '', app: {} }) }), pf: ns({}), snap: ns({}), notify: ns({}), renpy: ns({}), ai: ns({}), hw: ns({}), ol: ns({}),
     update: ns({
-      info: () => { calls.info++; return Promise.resolve({ active: null, bundled: { build: '20261130.2357', version: '1.7.38' }, shell: '1.7.38', electron: '40.0.0', url: '' }); },
+      info: () => { calls.info++; return Promise.resolve({ prev: window.__prev || null, active: window.__active || null, bundled: { build: '20261130.2357', version: '1.7.38' }, shell: '1.7.38', electron: '40.0.0', url: '' }); },
       fromUrl: async u => { calls.fromUrl.push(u); await wait(window.__delay); if (window.__fail.fromUrl) throw new Error(window.__fail.fromUrl); return Object.assign({ token: 'tok' + calls.fromUrl.length }, window.__page); },
-      apply: async tok => { calls.apply.push(tok); return true; },
-      reset: async () => { calls.reset++; return true; },
+      apply: async tok => { calls.apply.push(tok); calls.order.push('apply'); return true; },
+      rollback: async () => { calls.rollback++; calls.order.push('rollback'); return { build: '20261201.1200', version: '1.7.39' }; },
+      reset: async () => { calls.reset++; calls.order.push('reset'); return true; },
     }),
     shellUpdate: {
       check: async () => { calls.check++; await wait(window.__delay); if (window.__fail.check) throw new Error(window.__fail.check); return window.__rel; },
@@ -40,7 +41,7 @@ const FAKE = () => {
   const { page: p, errors, close } = await launch({ init: FAKE });
   const ev = (fn, arg) => p.evaluate(fn, arg);
   const reset = () => ev(() => {
-    window.__calls.check = 0; window.__calls.fromUrl.length = 0; window.__calls.apply.length = 0; window.__calls.dl = 0; window.__calls.shApply = 0;
+    window.__calls.check = 0; window.__calls.fromUrl.length = 0; window.__calls.apply.length = 0; window.__calls.dl = 0; window.__calls.shApply = 0; window.__calls.rollback = 0; window.__calls.satClose = 0; window.__calls.order.length = 0; window.__prev = null; window.__active = null;
     window.__fail = {}; window.__delay = 0; UPD_REL.p = null; UPD_REL.at = 0; UPD.cand = null; UPD.avail = null; UPD.shell = null; S.updRepo = ''; S.updChecked = 0; S.updSeen = ''; S.shSeen = '';
     window.__rel.latest = APP_VERSION; window.__rel.current = APP_VERSION; window.__rel.newer = false; window.__rel.newLine = false; window.__rel.mode = 'installer';
     window.__page.cmp = 1; window.__page.needsShell = false; window.__page.version = APP_VERSION.replace(/\d+$/, n => +n + 1);   // по умолчанию найденная страница на единицу новее запущенной
@@ -225,6 +226,90 @@ const FAKE = () => {
   await ev(() => { window.__page.version = APP_VERSION.replace(/\d+$/, n => +n + 1); window.__page.cmp = -1; window.__rel.latest = window.__page.version; window.__rel.newer = true; });
   r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg && x.pg.cmp, avail: !!UPD.avail }; });
   ok(r.pg === 1 && r.avail, 'через «Обновить»: версия новее при старой отметке тоже ставится', r);
+
+  console.log('— откат на прошлое обновление и закрытие окон (1.7.41)');
+  const dlgTxt = () => ev(() => (document.querySelector('.upd-m') || {}).innerText || '');
+  const btnTxt = () => ev(() => [...document.querySelectorAll('.upd-m button')].map(b => b.textContent.trim()));
+  await reset();
+  await ev(() => { window.__prev = { build: '20261201.1200', version: '1.7.39', needs: 1 }; window.__active = { build: '20261201.1300', version: '1.7.40', needs: 1, source: 'x', time: new Date().toISOString(), booted: true }; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 });
+  await settle(300);
+  let bt = await btnTxt();
+  ok(bt.some(x => /Вернуться на предыдущую \(1\.7\.39\)/.test(x)) && bt.some(x => /Вернуть встроенную/.test(x)), 'есть запасное обновление: две кнопки, «предыдущая (1.7.39)» и «встроенная»', bt);
+  await ev(() => { window.__confirmed = []; window.__confirm0 = confirmDlg; confirmDlg = async o => { window.__confirmed.push(o && o.title); return true; }; });
+  await ev(() => [...document.querySelectorAll('.upd-m button')].find(b => /Вернуться на предыдущую/.test(b.textContent)).click());
+  await p.waitForFunction(() => window.__calls.rollback >= 1, null, { timeout: 5000 });
+  const cf = await ev(() => ({ asked: window.__confirmed, order: window.__calls.order.slice(), roll: window.__calls.rollback }));
+  ok(/1\.7\.39/.test(cf.asked[0] || '') && cf.roll === 1, 'перед возвратом спрашивает подтверждение с номером версии, возврат вызван один раз', cf);
+  ok(JSON.stringify(cf.order) === '["satClose","rollback"]', 'сначала закрываются окна второго монитора, потом идёт возврат', cf.order);
+  await ev(() => { MODALS.slice().forEach(m => { try { m.close(); } catch (e) { } }); });
+  await ev(() => { window.__calls.order.length = 0; window.__calls.rollback = 0; window.__calls.satClose = 0; window.__calls.reset = 0; });
+  await ev(() => { openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 }); await settle(300);
+  await ev(() => [...document.querySelectorAll('.upd-m button')].find(b => /Вернуть встроенную/.test(b.textContent)).click());
+  await p.waitForFunction(() => window.__calls.reset >= 1, null, { timeout: 5000 });
+  ok(JSON.stringify(await ev(() => window.__calls.order.slice())) === '["satClose","reset"]', 'возврат на встроенную тоже сначала закрывает вынесенные окна');
+  await ev(() => { confirmDlg = window.__confirm0; });
+  await reset();
+  await ev(() => { window.__prev = null; window.__active = { build: '20261201.1300', version: '1.7.40', needs: 1, source: 'x', time: new Date().toISOString(), booted: true }; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 }); await settle(300);
+  bt = await btnTxt();
+  ok(!bt.some(x => /предыдущую/.test(x)) && bt.some(x => /Вернуть встроенную/.test(x)), 'запасного обновления нет: кнопки «предыдущая» нет, «встроенная» есть', bt);
+  await reset();
+  await ev(() => { window.__prev = { build: '20261201.1200', version: '1.7.39', needs: 1 }; window.__saveRb = DESK.update.rollback; delete DESK.update.rollback; DESK.update.rollback = undefined; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 }); await settle(300);
+  bt = await btnTxt();
+  ok(!bt.some(x => /предыдущую/.test(x)), 'старая оболочка без отката: кнопки «предыдущая» нет, ошибки нет');
+  await ev(() => { DESK.update.rollback = window.__saveRb; });
+  await reset();
+  const noApi = await ev(async () => {
+    const closeAll = DESK.sat.closeAll, was = SAT.tool;
+    DESK.sat.closeAll = undefined; const a = await satCloseForUpdate();
+    DESK.sat.closeAll = closeAll; SAT.tool = 'text'; const b = await satCloseForUpdate(); SAT.tool = was;
+    DESK.sat.closeAll = async () => { throw new Error('boom'); }; const c = await satCloseForUpdate(); DESK.sat.closeAll = closeAll;
+    return [a, b, c, await satCloseForUpdate()];
+  });
+  ok(JSON.stringify(noApi) === '[0,0,0,2]', 'закрытие окон: старая оболочка, само вынесенное окно и сбой дают 0 без ошибки; при обычной работе число закрытых', noApi);
+
+  console.log('— сообщения после запуска (откат, возврат)');
+  const msgs = await ev(() => {
+    const out = []; const was = toast; toast = (m) => { out.push(m); };
+    deskNotice({ back: '20261201.1200', version: '1.7.39' });
+    deskNotice({ rolledBack: '20261201.1300', version: '1.7.40', to: { build: '20261201.1200', version: '1.7.39' } });
+    deskNotice({ rolledBack: '20261201.1300', version: '1.7.40', to: null });
+    deskNotice({ rolledBack: '20261201.1300', version: '1.7.40', to: { build: '20261201.1200', version: '1.7.39' }, auto: true });
+    deskNotice({ rolledBack: '20261201.1300', version: '1.7.40', to: null, auto: true });
+    deskNotice({ updated: '20261201.1300', version: '1.7.40' }); deskNotice({ reset: true });
+    toast = was; return out;
+  });
+  ok(/Вернулась предыдущая версия 1\.7\.39/.test(msgs[0]), 'после возврата: «Вернулась предыдущая версия 1.7.39»', msgs[0]);
+  ok(/не запустилось.*вернулась предыдущая версия 1\.7\.39/.test(msgs[1]), 'при запуске не пошло, есть запасное: сказано, какая версия вернулась', msgs[1]);
+  ok(/не запустилось.*встроенная/.test(msgs[2]), 'при запуске не пошло, запасного нет: работает встроенная', msgs[2]);
+  ok(/не откликнулась за 20 секунд.*вернулась предыдущая версия 1\.7\.39/.test(msgs[3]) && /не откликнулась за 20 секунд.*встроенная/.test(msgs[4]), 'страж запуска: сообщения про «не откликнулась за 20 секунд» (с запасным и без)', [msgs[3], msgs[4]]);
+  ok(msgs.length === 7 && /обновлена/.test(msgs[5]) && /встроенная/.test(msgs[6]), 'прежние сообщения (обновлено, вернулась встроенная) на месте', msgs.length);
+
+  console.log('— лимит GitHub и сумма');
+  const rate = await ev(() => {
+    const soon = Math.floor(Date.now() / 1000) + 1800, hh = new Date(soon * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return { a: suErr(new Error('su-rate:' + soon)), b: suErr(new Error("Error invoking remote method 'su:check': Error: su-rate")), c: suErr(new Error('su-http')), hh };
+  });
+  ok(/GitHub временно ограничил/.test(rate.a) && rate.a.includes(rate.hh) && /60 в час/.test(rate.a), 'su-rate со временем: сказано про лимит и «после ЧЧ:ММ»', rate.a);
+  ok(/позже/.test(rate.b) && !/su-rate/.test(rate.b), 'su-rate без времени (через мост): «позже», без кода ошибки', rate.b);
+  ok(/не отдал файл/.test(rate.c), 'обычная ошибка GitHub прежняя', rate.c);
+  await reset();
+  await ev(() => { window.__page.verified = true; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 }); await settle(300);
+  await ev(() => { document.querySelector('.upd-other').open = true; });
+  await p.fill('.upd-other .upd-url input.mono:not(.sm)', 'https://github.com/Gamers-U/VNmap'); await p.getByRole('button', { name: 'Скачать и проверить' }).click();
+  await p.waitForSelector('.upd-cand', { timeout: 5000 });
+  ok(await ev(() => !!document.querySelector('.upd-cand .upd-ver')), 'сумма сверена с GitHub: в найденной сборке есть пометка');
+  await ev(() => { window.__page.verified = false; MODALS.slice().forEach(m => { try { m.close(); } catch (e) { } }); document.querySelectorAll('.backdrop').forEach(b => b.remove()); openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 }); await settle(300);
+  await ev(() => { document.querySelector('.upd-other').open = true; });
+  await p.fill('.upd-other .upd-url input.mono:not(.sm)', 'https://example.com/x.zip'); await p.getByRole('button', { name: 'Скачать и проверить' }).click();
+  await p.waitForSelector('.upd-cand', { timeout: 5000 });
+  ok(await ev(() => !document.querySelector('.upd-cand .upd-ver')), 'чужой адрес без суммы GitHub: пометки нет');
+  await reset();
 
   console.log('— тихая проверка при запуске');
   await reset();
