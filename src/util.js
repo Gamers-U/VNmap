@@ -255,7 +255,9 @@ function wrapText(str, maxW, size, weight = 400, maxLines = 99) {
 
 /* ---- хранилище (с защитой от исключений) ---- */
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+let LS_ERR = null;                                   // последняя неудачная запись: какой ключ и почему (место кончилось или браузер не даёт писать)
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { LS_ERR = { key: k, name: (e && e.name) || '', code: (e && e.code) || 0, at: Date.now() }; return false; } }
+const lsQuotaErr = () => !!(LS_ERR && (LS_ERR.name === 'QuotaExceededError' || LS_ERR.name === 'NS_ERROR_DOM_QUOTA_REACHED' || LS_ERR.code === 22 || LS_ERR.code === 1014));
 
 /* ---- слой оверлеев ---- */
 let LAYER = null;

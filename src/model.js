@@ -519,8 +519,18 @@ function saveNow() {
   clearTimeout(_saveTimer);
   if (typeof SAT !== 'undefined' && SAT.tool) return;                 // окно-спутник ничего не пишет: проект сохраняет главное окно
   if (typeof GAME !== 'undefined' && GAME) return;                 // в HTML-игре для тестеров проект не сохраняется
-  const ok = lsSet(LS_P, JSON.stringify(P));
+  const str = JSON.stringify(P);
+  let ok = lsSet(LS_P, str);
+  UI.saveSize = str.length; UI.saveWhy = '';
+  let freed = [];
+  if (!ok && lsQuotaErr() && typeof stoMakeRoom === 'function') {                 // места не хватило: проект важнее копий и журналов
+    freed = stoMakeRoom(str);
+    ok = lsSet(LS_P, str);
+    if (ok && freed.length) toast(t('sto.freed', freed.map(k => t(k)).join(', ')), 9000);
+  }
+  if (!ok) UI.saveWhy = lsQuotaErr() ? 'quota' : 'blocked';
   setSaveState(ok ? 'saved' : 'error');
+  if (ok && !freed.length && typeof stoWatch === 'function') stoWatch();           // предупреждение не затирает сообщение об уборке
 }
 function saveSettings() { lsSet(LS_S, JSON.stringify(S)); }
 function setSaveState(st) { UI.saveState = st; if (typeof updateSaveBadge === 'function') updateSaveBadge(); }

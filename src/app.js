@@ -95,7 +95,7 @@ function updateSaveBadge() {
   const st = UI.saveState;
   el.className = 'save-badge ' + st;
   el.textContent = t('save.' + st);
-  el.setAttribute('data-tip', st === 'error' ? t('save.error.tip') : t('save.tip') + t('sn.badge'));
+  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
 }
 function updateZoomLabel() { const el = $('#zoom-label'); if (el && P) el.textContent = Math.round(P.view.k * 100) + '%'; }
 function ago(ms) {
