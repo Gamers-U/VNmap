@@ -517,6 +517,7 @@ function scheduleSave() { if (typeof SAT !== 'undefined' && SAT.tool) return; cl
 function scheduleViewSave() { if (typeof SAT !== 'undefined' && SAT.tool) return; clearTimeout(_saveTimer); _saveTimer = setTimeout(saveNow, 700); }
 function saveNow() {
   clearTimeout(_saveTimer);
+  if (UI.holdSave) { UI.saveWhy = 'hold'; setSaveState('error'); return; }                      // прошлый проект не прочитан и не сохранён отдельно: поверх не пишем (rescue.js)
   if (typeof SAT !== 'undefined' && SAT.tool) return;                 // окно-спутник ничего не пишет: проект сохраняет главное окно
   if (typeof GAME !== 'undefined' && GAME) return;                 // в HTML-игре для тестеров проект не сохраняется
   const str = JSON.stringify(P);
@@ -542,11 +543,13 @@ function loadSettings() {
   if (!THEMES[S.theme]) S.theme = 'dark';
   UI.lastBackup = +lsGet(LS_B) || 0;
 }
+/** Сохранённый проект. null — проекта нет (первый запуск) или он не читается: во втором случае RS.bad хранит исходный текст (rescue.js), чтобы демо его не затёрло. */
 function loadProject() {
-  try {
-    const raw = lsGet(LS_P);
-    if (raw) { const p = JSON.parse(raw); if (p && Array.isArray(p.nodes)) return normalize(p); }
-  } catch (e) { /* падаем на демо */ }
+  const raw = lsGet(LS_P);
+  if (!raw) return null;
+  const r = rsLoad(raw);
+  if (r.p) { if (r.fixed) { RS.fixed = r.fixed; RS.fixedRaw = raw; } return r.p; }
+  RS.bad = { raw, why: r.why, msg: r.msg || '' };
   return null;
 }
 

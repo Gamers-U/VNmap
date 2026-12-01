@@ -63,6 +63,7 @@ function stoName(key) {
   if (key === LS_IDE_BAK) return t('sto.n.ide');
   if (key.indexOf('vnmap.logs.v1') === 0) return t('sto.n.logs');
   if (key === LS_USE) return t('sto.n.usage');
+  if (key === LS_BAD || key === LS_BADM) return t('sto.n.bad');
   if (key === LS_AI) return t('sto.k.ai');
   if (key === LS_D) return t('sto.k.drive');
   if (key.indexOf('vnmap.gh') === 0 || key === LS_GH) return t(key === LS_GHR ? 'sto.n.recent' : 'sto.k.gh');

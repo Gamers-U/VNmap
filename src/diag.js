@@ -82,6 +82,7 @@ async function diagCollect() {
     } catch (e) { stOk = false; }
     r.push(row(stOk ? 'ok' : 'bad', t('dgn.store'), stOk ? t('dgn.store.ok', Math.max(1, Math.round(kb / 1024))) : t('dgn.store.bad')));
     if (stOk && typeof stoDiagRows === 'function') r.push(...stoDiagRows(row));
+    r.push(...rsDiagRows(row));
     const clip = !!(navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false);
     r.push(row(clip ? 'ok' : 'info', t('dgn.clip'), clip ? t('dgn.clip.ok') : t('dgn.clip.no')));
     r.push(row(navigator.onLine === false ? 'warn' : 'info', t('dgn.net'), navigator.onLine === false ? t('dgn.net.off') : t('dgn.net.on')));

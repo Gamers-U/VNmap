@@ -95,7 +95,7 @@ function updateSaveBadge() {
   const st = UI.saveState;
   el.className = 'save-badge ' + st;
   el.textContent = t('save.' + st);
-  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
+  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'hold' ? t('rsc.hold.tip') : UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
 }
 function updateZoomLabel() { const el = $('#zoom-label'); if (el && P) el.textContent = Math.round(P.view.k * 100) + '%'; }
 function ago(ms) {
@@ -196,6 +196,7 @@ function boot() {
   applyTheme();
   let p = loadProject(), first = false;
   if (!p) { p = demoProject(); first = true; }
+  rsEarly();                                                                  // непрочитанный проект: копия или защита от перезаписи, до первой записи
   P = p; reindex(); resetHistory(); UI.firstRun = first;
   initCanvas();
   deskInit();
@@ -221,6 +222,7 @@ function boot() {
   if (typeof ghOpenFromUrl === 'function') ghOpenFromUrl();
   if (first) { saveNow(); setTimeout(() => toast(t('welcome'), 7000), 600); }
   else setSaveState('saved');
+  rsBoot();
   if (typeof wnStartup === 'function') { if (first) wnStartup(true); else setTimeout(wnStartup, 2200); }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
