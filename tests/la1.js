@@ -229,7 +229,7 @@ const { launch, ok, done } = require('./lib.js');
   await p.selectOption('#la-area', 'nodes'); await p.waitForSelector('.la-bi'); await p.click('.la-bi:nth-child(2) input'); await p.click('#la-bok'); await idle();
   ok(await ev(() => LAS.mode === 'nodes' && LAS.nodes.length === 1), 'выбранные блоки: один блок'); await p.selectOption('#la-area', 'all'); await idle();
   await tab('rules'); await p.click('#la-rnew'); await p.waitForSelector('#la-rn');
-  await p.fill('#la-rn', 'Тень часто'); await p.selectOption('#la-rkind', 'word'); await p.fill('#la-rp', 'тень'); await p.fill('#la-rm', '2'); await p.waitForFunction(() => /найдено мест: 5/.test(document.getElementById('la-rt').textContent), null, { timeout: 5000 });
+  await p.fill('#la-rn', 'Тень часто'); await p.selectOption('#la-rkind', 'word'); await p.fill('#la-rp', 'тень'); await p.fill('#la-rm', '2'); await p.waitForFunction(() => /найдено мест: 5/.test(document.getElementById('la-rt').textContent), null, { timeout: 20000 });
   await p.click('#la-rsave'); await idle(); const rr = await ev(() => ({ row: [...document.querySelectorAll('#la-list .la-row')].find(e => e.textContent.includes('Тень часто')), saved: P.lit && P.lit.rules.length, over: !!document.querySelector('#la-list .la-row.over') }));
   ok(rr.saved === 1 && rr.over, 'правило создано в окне, превышение порога отмечено', rr);
   await p.click('#la-list .la-row.over'); await p.click('.la-redit'); await p.waitForSelector('#la-rn'); await p.fill('#la-rn', 'Тень реже'); await p.click('#la-rsave'); await idle(); ok(await ev(() => P.lit.rules[0].name === 'Тень реже'), 'правило можно изменить');

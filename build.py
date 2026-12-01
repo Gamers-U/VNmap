@@ -44,6 +44,15 @@ for f in JS_ORDER:
     js_parts.append(f'/* ==== {f} ==== */\n' + open(p, encoding='utf-8').read())
 # Страховки сборки (после случая с ai.js, который не попал в установщик, и чтобы то же не вышло со страницей):
 # 1) файл из src/ без записи в JS_ORDER молча не попал бы в программу; 2) повтор имени функции молча затёр бы первую (все файлы в одной области видимости)
+# 3) знак замены U+FFFD в исходнике означает, что где-то потерялась буква (в 1.7.58 так записались два знака диапазона букв): страница с ним не публикуется
+_ffd = []
+for _f in sorted(os.listdir(SRC)):
+    if _f.endswith(('.js', '.css', '.html', '.json')):
+        for _i, _l in enumerate(open(os.path.join(SRC, _f), encoding='utf-8').read().split('\n'), 1):
+            if '\ufffd' in _l: _ffd.append(f'{_f}:{_i}')
+if _ffd:
+    print('ОШИБКА: в исходниках знак замены U+FFFD (потерянная буква), записывайте такие знаки кодом \\uXXXX:', ', '.join(_ffd[:8]), file=sys.stderr)
+    sys.exit(1)
 _unlisted = sorted(x for x in os.listdir(SRC) if x.endswith('.js') and x not in JS_ORDER)
 if _unlisted:
     print('ОШИБКА: файлы из src/ не подключены в JS_ORDER (в программу они не попадут):', ', '.join(_unlisted), file=sys.stderr)
