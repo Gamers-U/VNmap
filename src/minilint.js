@@ -29,6 +29,9 @@ Object.assign(D, {
   'ml.inq': ['Строка {0}: внутри реплики стоят прямые кавычки ". Ren\'Py решит, что реплика кончилась раньше, и остановится с синтаксической ошибкой. Поставьте перед внутренней кавычкой «\\» (\\") или возьмите «ёлочки»: {1}', 'Line {0}: straight quotes " inside the line. Ren\'Py will think the line ended early and stop with a syntax error. Put a backslash before the inner quote (\\") or use «guillemets»: {1}'],
   'ml.orphan': ['Строка {0}: «{2}» без «if» на том же уровне отступа. Ren\'Py остановится с синтаксической ошибкой. Перед «{2}» должен стоять «if» (или «elif») с таким же отступом: {1}', 'Line {0}: “{2}” without an “if” at the same indent level. Ren\'Py will stop with a syntax error. “{2}” must come right after an “if” (or “elif”) with the same indent: {1}'],
   'ml.orphan2': ['Строка {0}: «{2}» без «if» на том же уровне отступа. Ren\'Py остановится с синтаксической ошибкой. Ближайший «if» на строке {3} стоит левее: сдвиньте «{2}» (и его блок) на уровень этого «if»: {1}', 'Line {0}: “{2}” without an “if” at the same indent level. Ren\'Py will stop with a syntax error. The nearest “if” on line {3} is further left: move “{2}” (and its block) to that “if” level: {1}'],
+  'ml.undef': ['Строка {0}: имя «{2}» нигде в проекте не задано (ни в «Переменных», ни через default, define или $). Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project (not in Variables, nor via default, define or $). Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
+  'ml.undef2': ['Строка {0}: имя «{2}» нигде в проекте не задано. Возможно, вы имели в виду «{3}». Иначе Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project. Maybe you meant “{3}”. Otherwise Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
+  'ml.undef.rep': [' (повторов этого имени в главе: {0})', ' (repeats of this name in the chapter: {0})'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
   'ml.fix': ['Исправить в главе', 'Fix in this chapter'],
 });
@@ -77,6 +80,73 @@ function mlFixInterp(line, known) {
 }
 
 /** Разбор строк: где строки в кавычках, что остаётся «кодом» вне их. Возвращает записи по строкам. */
+/** Имена, которые в условиях и «$» всегда есть: встроенные Python, модули и объекты Ren'Py. */
+const ML_PY_OK = new Set(['abs', 'all', 'any', 'ascii', 'bin', 'bool', 'bytes', 'callable', 'chr', 'dict', 'dir', 'divmod', 'enumerate', 'eval', 'filter', 'float', 'format', 'frozenset', 'getattr', 'hasattr', 'hash', 'hex', 'id', 'int', 'isinstance', 'issubclass', 'iter', 'len', 'list', 'map', 'max', 'min', 'next', 'object', 'oct', 'ord', 'pow', 'print', 'range', 'repr', 'reversed', 'round', 'set', 'setattr', 'slice', 'sorted', 'str', 'sum', 'tuple', 'type', 'vars', 'zip',
+  'renpy', 'config', 'gui', 'persistent', 'store', 'preferences', 'menu', 'quick_menu', 'main_menu', 'ui', 'im', 'layout', 'theme', 'style', 'build', 'audio', 'achievement', 'director', 'iap', 'bubble', 'anim', 'gamepad', 'updater', 'narrator', 'adv', 'nvl', 'extend', 'centered', 'vcentered', 'nvl_narrator',
+  'random', 'math', 'time', 'os', 'sys', 're', 'json', 'datetime', 'collections', 'itertools', 'functools', 'copy', 'string', 'self', 'cls']);
+const ML_PY_KW = new Set(['and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'None', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield', 'True', 'False']);
+const ML_ID = '[\\p{L}_][\\p{L}\\p{N}_]*';
+const ML_RE_DEF_HINT = /=|\bfor\b|\bas\b|\bimport\b|\bdef\b|\blabel\b|\blambda\b|\bglobal\b/;
+const ML_RE_ID = new RegExp(ML_ID, 'gu');
+
+/** Имена в выражении (код без строк и комментариев): без атрибутов «a.b», именованных аргументов «f(a=1)», целей присваивания и чисел. */
+function mlNames(code) {
+  const out = [], re = new RegExp('(?<![\\p{L}\\p{N}_.])' + ML_ID, 'gu');
+  let m;
+  while ((m = re.exec(code))) {
+    if (ML_PY_KW.has(m[0]) || /^\s*=(?!=)/.test(code.slice(m.index + m[0].length))) continue;
+    out.push(m[0]);
+  }
+  return out;
+}
+function mlIdsIn(text) { return String(text).match(ML_RE_ID) || []; }
+
+/** Всё, что где-то в проекте задаётся: присваивания, «for … in», «as», «import», параметры «def»/«lambda»/«label», «global», «:=». lists — массивы строк (главы и свой код). */
+function mlDefined(lists, known) {
+  const set = new Set(known || []);
+  const addAll = t => { for (const n of mlIdsIn(t)) if (!ML_PY_KW.has(n)) set.add(n); };
+  const reAsg = new RegExp('^\\s*(?:\\$\\s*)?(' + ML_ID + '(?:\\s*,\\s*' + ML_ID + ')*)\\s*=(?!=)', 'u');
+  for (const lines of lists) for (const raw of lines) {
+    const l = String(raw);
+    if (!ML_RE_DEF_HINT.test(l) || /^\s*#/.test(l)) continue;                       // быстрый отсев: в большинстве строк (реплики) нечего искать
+    let m;
+    if ((m = reAsg.exec(l))) addAll(m[1]);
+    if ((m = /\bfor\s+([^:\n]+?)\s+in\b/.exec(l))) addAll(m[1]);
+    for (const x of l.matchAll(new RegExp('\\bas\\s+(' + ML_ID + ')', 'gu'))) set.add(x[1]);
+    if ((m = /^\s*(?:\$\s*)?import\s+(.+)$/.exec(l))) for (const part of m[1].split(',')) { const q = part.trim().split(/\s+as\s+/); if (q[1]) addAll(q[1]); else addAll(q[0].split('.')[0]); }
+    if ((m = /^\s*from\s+\S+\s+import\s+(.+)$/.exec(l))) addAll(m[1].replace(/\bas\b/g, ' '));
+    if ((m = /\b(?:def|label)\s+[\p{L}_.][\p{L}\p{N}_.]*\s*\(([^)]*)\)/u.exec(l))) addAll(m[1].replace(/=[^,]*/g, ''));
+    if ((m = /\blambda\s+([^:]*):/.exec(l))) addAll(m[1].replace(/=[^,]*/g, ''));
+    if ((m = /^\s*global\s+(.+)$/.exec(l))) addAll(m[1]);
+    for (const x of l.matchAll(new RegExp('(' + ML_ID + ')\\s*:=', 'gu'))) set.add(x[1]);
+    if ((m = /\bstore\.([\p{L}_][\p{L}\p{N}_]*)\s*=(?!=)/u.exec(l))) set.add(m[1]);
+  }
+  return set;
+}
+
+function mlEdit(a, b) {                                     // расстояние Левенштейна, остановка при превышении 2
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let low = i;
+    for (let j = 1; j <= b.length; j++) { const v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); cur.push(v); if (v < low) low = v; }
+    if (low > 2) return 3;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** Самое похожее известное имя (не дальше двух правок), иначе ''. */
+function mlNear(name, defd) {
+  if (name.length < 3) return '';
+  let best = '', bd = 3;
+  for (const n of defd) { if (n === name || n.length < 3 || ML_PY_KW.has(n)) continue; const d = mlEdit(name.toLowerCase(), n.toLowerCase()); if (d < bd || (d === bd && n.length < best.length)) { bd = d; best = n; } }
+  return bd <= 2 ? best : '';
+}
+/** Имя, которого нигде нет: не встроенное, не слово Python, не с большой буквы (классы и константы Ren'Py), не «_имя». */
+function mlUndefined(code, defd) {
+  return mlNames(code).filter(n => !ML_PY_KW.has(n) && !ML_PY_OK.has(n) && !defd.has(n) && n[0] !== '_' && !/^\p{Lu}/u.test(n));
+}
+
 function mlScan(lines) {
   const recs = lines.map((raw, i) => ({ i, raw, code: '', strs: [], skip: false, comment: false, find: [] }));
   let tri = null;                                           // открытая тройная кавычка: { q, line }
@@ -215,7 +285,7 @@ function mlFixDollar(line) {
 }
 
 /** Главная функция: список находок по строкам скрипта. lines — строки без переводов строки. */
-function mlLint(lines, known) {
+function mlLint(lines, known, defd) {
   const recs = mlScan(lines), out = [];
   const add = (r, code, level, extra) => out.push(Object.assign({ line: r.i + 1, code, level, text: lines[r.i] }, extra || {}));
   const stack = [];                                        // уровни отступов
@@ -278,6 +348,13 @@ function mlLint(lines, known) {
     if (mlSayLike(code)) for (const s of r.strs) for (const x of mlText(s.text)) add(r, x.code, x.code === 'tagmis' || x.code === 'brace' ? 'error' : 'warn', { arg: x.arg });
     if (mlSayLike(code) && !r.find.length && r.strs.length >= 2 && mlInnerQuote(code)) add(r, 'inq', 'error', { fix: mlFixInq(raw) !== null ? mlFixInq : null });   // прямые кавычки внутри реплики
     if (known && mlSayLike(code)) for (const s of r.strs) for (const x of mlInterps(s.text)) if (mlUnknownName(x.name, known)) add(r, 'interp', 'warn', { arg: x.name, fix: l => mlFixInterp(l, known) });   // подстановка [имя] без такого имени: NameError в игре
+    if (defd && !b.open) {                                    // имя не задано нигде в проекте: опечатка в условии или в «$»
+      let expr = null;
+      if (['if', 'elif', 'while'].includes(first) && endsColon) expr = code.replace(/^\w+/, '').replace(/:\s*$/, '');
+      else if (/^""\s+if\b/.test(code)) expr = code.replace(/^""\s+if\b/, '').replace(/:\s*$/, '');
+      else if (code[0] === '$') { const body = code.slice(1).trim(), am = new RegExp('^' + ML_ID + '(?:\\s*,\\s*' + ML_ID + ')*\\s*=(?!=)\\s*(.*)$', 'u').exec(body); expr = am ? am[1] : body; }
+      if (expr) { const bad = mlUndefined(expr, defd); if (bad.length) add(r, 'undef', 'warn', { arg: bad[0], near: mlNear(bad[0], defd) }); }
+    }
     /* неизвестная команда */
     if (foreign < 0 && !r.strs.length && !r.find.length && first && !ML_KEYWORDS.has(first) && code[0] !== '$' && code[0] !== '@' && !opener && !b.open && ind >= 0) {
       const asg = mlFixDollar(raw);
@@ -297,6 +374,7 @@ function mlMessage(f) {
   switch (f.code) {
     case 'tagmis': case 'tagopen': return t('ml.' + f.code, f.line, f.arg);
     case 'interp': return t('ml.interp', f.line, q, f.arg);
+    case 'undef': { const rep = f.more ? t('ml.undef.rep', f.more) : ''; return f.near ? t('ml.undef2', f.line, q, f.arg, f.near, rep) : t('ml.undef', f.line, q, f.arg, '', rep); }
     case 'orphan': return f.near ? t('ml.orphan2', f.line, q, f.arg, f.near) : t('ml.orphan', f.line, q, f.arg);
     case 'colon': return t('ml.colon', f.line, f.extra, q);
     case 'nbsp': return t('ml.nbsp', f.line, JSON.stringify(q).slice(1, -1).replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), '␣'));
@@ -308,10 +386,15 @@ function mlMessage(f) {
 
 /** Кладёт находки мини-Lint в отчёт сборки. Однотипное по главе сворачивается: показываются первые шесть, остальные числом. */
 const ML_SHOW = 6;
-function mlReport(add, node, file, lines, lead, known, only) {
+function mlReport(add, node, file, lines, lead, known, only, defd) {
   let found = [];
-  try { found = mlLint(lines, known); if (only) found = found.filter(x => x.code === only); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
+  try { found = mlLint(lines, known, defd); if (only) found = found.filter(x => x.code === only); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
   if (!found.length) return;
+  if (found.some(x => x.code === 'undef')) {                                      // одно и то же имя в главе: одна находка и число повторов
+    const seen = new Map(), keep = [];
+    for (const x of found) { if (x.code !== 'undef') { keep.push(x); continue; } const k = seen.get(x.arg); if (k) k.more = (k.more || 0) + 1; else { seen.set(x.arg, x); keep.push(x); } }
+    found = keep;
+  }
   const by = new Map();
   for (const x of found) { x.line += lead; if (!by.has(x.code)) by.set(x.code, []); by.get(x.code).push(x); }
   const ref = { node, file };
@@ -332,3 +415,5 @@ function mlReport(add, node, file, lines, lead, known, only) {
 }
 /** Подстановки «[имя]» с неизвестным именем: нужен список известных имён проекта, поэтому отдельный проход после его сбора. */
 function mlInterpReport(add, node, file, lines, lead, known) { mlReport(add, node, file, lines, lead, known, 'interp'); }
+/** Имена в условиях и «$», которых нет нигде в проекте. defd — всё, что в проекте где-то задаётся (mlDefined). */
+function mlUndefReport(add, node, file, lines, lead, known, defd) { mlReport(add, node, file, lines, lead, known, 'undef', defd); }

@@ -218,6 +218,11 @@ function compileProject(over, blobSet) {
     if (m) known.add(m[1].split('.')[0]);
     if ((m = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/.exec(l))) known.add(m[1]);
   });
+  if (typeof mlUndefReport === 'function') {                                                     // имя в условии или «$» нигде не задано: чаще всего опечатка
+    const lists = [...scriptLines.values()]; if (cc) for (const cf of cc.files) lists.push(cf.text.split('\n'));
+    const defd = mlDefined(lists, known);
+    for (const n of order) for (const f of n.files) { const ls = scriptLines.get(f.id); if (ls && ls.length) mlUndefReport(add, n, f, ls, leadOf.get(f.id) || 0, known, defd); }
+  }
   if (typeof mlInterpReport === 'function') for (const n of order) for (const f of n.files) { const ls = scriptLines.get(f.id); if (ls && ls.length) mlInterpReport(add, n, f, ls, leadOf.get(f.id) || 0, known); }      // «[имя]» в репликах: имя должно быть в проекте
 
   /* ---------- обработка скриптов ---------- */
