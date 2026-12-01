@@ -20,7 +20,7 @@ const FAKE = () => {
   window.vnDesktop = {
     isDesktop: true, platform: 'linux', version: '1.7.38', bridge: 12, frameless: false,
     onCommand() { }, onOpenFile() { }, setLang: nop, setState: nop, unbind: nop, ready: () => Promise.resolve({ version: '1.7.38' }), openExternal: nop,
-    win: ns({ info: () => Promise.resolve({ h: 15, platform: 'linux' }) }), sat: ns({ tools: [] }), gd: ns({}), gh: ns({}), pf: ns({}), snap: ns({}), notify: ns({}), renpy: ns({}), ai: ns({}), hw: ns({}), ol: ns({}),
+    win: ns({ info: () => Promise.resolve({ h: 15, platform: 'linux' }) }), sat: ns({ tools: [] }), gd: ns({ status: () => Promise.resolve({ signedIn: false }) }), gh: ns({ status: () => Promise.resolve({ hasToken: false, login: '', app: {} }) }), pf: ns({}), snap: ns({}), notify: ns({}), renpy: ns({}), ai: ns({}), hw: ns({}), ol: ns({}),
     update: ns({
       info: () => { calls.info++; return Promise.resolve({ active: null, bundled: { build: '20261130.2357', version: '1.7.38' }, shell: '1.7.38', electron: '40.0.0', url: '' }); },
       fromUrl: async u => { calls.fromUrl.push(u); await wait(window.__delay); if (window.__fail.fromUrl) throw new Error(window.__fail.fromUrl); return Object.assign({ token: 'tok' + calls.fromUrl.length }, window.__page); },
@@ -83,7 +83,7 @@ const FAKE = () => {
 
   console.log('— окно «Обновить»: проверка при открытии и кнопка');
   await reset();
-  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; openUpdateDialog(); });
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; window.__page.version = '1.7.99'; openUpdateDialog(); });
   await p.waitForSelector('#upd-go', { timeout: 5000 });
   await p.waitForFunction(() => !document.querySelector('.upd .upd-busy'), null, { timeout: 5000 });
   await settle(200);
