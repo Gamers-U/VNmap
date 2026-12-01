@@ -383,7 +383,7 @@ function menuBox(items, inSub) {
         it.icon ? icon(it.icon, 16) : h('span', { class: 'mi-sp' }), h('span', { class: 'mi-l' }, it.label), menuPin(it), icon('chevR', 14));
       box.append(row); continue;
     }
-    box.append(h('div', { class: 'mi' + (it.danger ? ' danger' : '') + (it.disabled ? ' off' : ''), onclick: () => { if (it.disabled) return; closePopover(); it.onClick && it.onClick(); },
+    box.append(h('div', { class: 'mi' + (it.danger ? ' danger' : '') + (it.disabled ? ' off' : ''), onclick: () => { if (it.disabled) return; closePopover(); if (it.use !== false && it.icon && it.onClick && typeof it.label === 'string' && it.label.length <= 60) useTick('menu:' + it.label, it.label, 'menu'); it.onClick && it.onClick(); },
       onmouseenter: inSub ? null : () => { if (SUBPOP) { clearTimeout(SUBT); SUBT = setTimeout(closeSub, 220); } } },
       it.icon ? icon(it.icon, 16) : h('span', { class: 'mi-sp' }), h('span', { class: 'mi-l' }, it.label), it.kbd ? h('span', { class: 'mi-k' }, it.kbd) : null, menuPin(it)));
   }

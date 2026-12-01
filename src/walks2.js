@@ -41,6 +41,18 @@ Object.assign(D, {
   'tw.aiexec.4': ['Запуск', 'The start'],
   'tw.aiexec.4.p': ['«Составить план» запускает нейросеть из настроек (вкладка «ИИ»), «Через обычный чат» работает без ключа. На этом этапе проект не меняется. Окно можно закрыть: копия с непринятыми правками хранится в программе и вернётся при открытии.', '“Make a plan” starts the neural network from the settings (the AI tab), “Via a regular chat” works without a key. The project does not change at this stage. You can close the window: the copy with unreviewed changes is kept in the app and comes back when you open it.'],
 
+  /* ---------- Чем вы пользуетесь ---------- */
+  'tw.usage.0.p': ['Окно «Чем вы пользуетесь» открыто. Пройдём по нему: что считается, как выключить счёт, что в списке и как забрать итог. Ничего не меняется, кроме галочки, которую мы нажмём и вернём.', 'The “What you use” window is open. We will go through it: what is counted, how to switch counting off, what is in the list and how to take the result. Nothing changes except the checkbox we will press and put back.'],
+  'tw.usage.1': ['Что считается', 'What is counted'],
+  'tw.usage.1.p': ['Считаются только сами нажатия: название функции, кнопки или пункта меню и сколько раз. Ни текстов новеллы, ни имён блоков и файлов. Числа лежат только на этом компьютере и никуда не уходят: ни в проект, ни в GitHub.', 'Only the clicks themselves are counted: the name of a feature, button or menu item and how many times. No novel text, no block or file names. The numbers stay on this computer and go nowhere: not into the project, not to GitHub.'],
+  'tw.usage.2': ['Выключатель', 'The switch'],
+  'tw.usage.2.p': ['Галочка выключает счёт: новые нажатия не записываются, прежние числа остаются. Включите обратно, когда захотите продолжить.', 'The checkbox switches counting off: new clicks are not recorded, the earlier numbers stay. Switch it back on when you want to continue.'],
+  'tw.usage.2.t': ['Нажмите на галочку, а потом верните её обратно.', 'Press the checkbox, then put it back.'],
+  'tw.usage.3': ['Ни разу не открывали', 'Never opened'],
+  'tw.usage.3.p': ['Здесь функции вашего режима, которых вы ещё не пробовали. «Открыть» запускает функцию, а кнопка с булавкой закрепляет её на верхней панели. Выше, в списке «Чаще всего», так же отмечено то, что нужно вам часто.', 'Here are the features of your mode that you have not tried yet. Open starts a feature, and the pin button pins it to the top bar. Above, in the “Most used” list, what you need often is marked in the same way.'],
+  'tw.usage.4': ['Итог текстом', 'The result as text'],
+  'tw.usage.4.p': ['«Скопировать как текст» кладёт весь список в буфер обмена: его удобно прислать мне или сохранить. «Сбросить счётчики» обнуляет числа (проект не затрагивается), перед этим спросит подтверждение.', '“Copy as text” puts the whole list on the clipboard: handy to send to me or to keep. “Reset the counters” zeroes the numbers (the project is not affected) and asks for confirmation first.'],
+
   /* ---------- стрелки ---------- */
   'tw.edges.0.p': ['Посмотрим, как устроена стрелка: что на ней написано и что можно задать в её окне.', 'We will look at how an arrow works: what is written on it and what can be set in its window.'],
   'tw.edges.none': ['В проекте пока нет ни одной стрелки, поэтому показывать нечего. Соедините два блока (потяните от якоря блока к другому блоку) и пройдите практику ещё раз.', 'There are no arrows in the project yet, so there is nothing to show. Connect two blocks (drag from a block anchor to another block) and take the hands-on lesson again.'],
@@ -595,6 +607,7 @@ const TW_SPEC = {
   tasks: { win: '.tk-modal', ready: () => typeof tasksOn === 'function' && tasksOn(), none: 'tk.need', parts: [{ s: '.tk-modal .tk-body', watch: '.tk-modal .tk-body' }, '.tk-modal .tk-pane'] },
   whodid: { win: '.wd-modal', ready: () => typeof whOn === 'function' && whOn(), none: 'wd.need', parts: [{ s: '.wd-modal .seg', watch: '.wd-modal .seg' }, '.wd-modal .wd-tbl', '.wd-modal .wd-feed'] },
   notify: { win: '.nt-modal', gone: 'tw.notify.gone', parts: [twNth('.nt-modal .nt-card', 0), twNth('.nt-modal .nt-card', 1), twNth('.nt-modal .nt-card', 2)] },
+  usage: { win: '.use-m', parts: ['.use-m .hint', { s: '#use-on', watch: '#use-on' }, '#use-never', '#use-copy'] },
   aiexec: { win: '.axu-m', parts: [{ s: '#axu-task', watch: '#axu-task' }, '.axu-how', '#axu-extinfo', '.axu-foot'] },
   review: { win: '.modal', parts: [null, null] },
   collab: { win: '.modal', parts: [null, null] },
