@@ -90,12 +90,19 @@ function updateUndoButtons() {
   if (BTN.undo) BTN.undo.disabled = !canUndo();
   if (BTN.redo) BTN.redo.disabled = !canRedo();
 }
+/** Начало подсказки метки «Сохранено»: когда проект последний раз записан в браузер и (в программе для компьютера) в файл. */
+function saveWhenTip() {
+  const a = [];
+  if (UI.savedAt) a.push(t('save.at', snWhen(UI.savedAt)));
+  if (typeof DS !== 'undefined' && DS && DS.path && DS.savedAt) a.push(t('save.atfile', snWhen(DS.savedAt)));
+  return a.length ? a.join(' ') + ' ' : '';
+}
 function updateSaveBadge() {
   const el = $('#save-badge'); if (!el) return;
   const st = UI.saveState;
   el.className = 'save-badge ' + st;
   el.textContent = t('save.' + st);
-  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'tab' ? t('tab.tip') : UI.saveWhy === 'hold' ? t('rsc.hold.tip') : UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
+  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'tab' ? t('tab.tip') : UI.saveWhy === 'hold' ? t('rsc.hold.tip') : UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : saveWhenTip() + t('save.tip') + t('sn.badge'));
 }
 function updateZoomLabel() { const el = $('#zoom-label'); if (el && P) el.textContent = Math.round(P.view.k * 100) + '%'; }
 function ago(ms) {

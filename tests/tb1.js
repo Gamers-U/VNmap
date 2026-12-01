@@ -144,7 +144,8 @@ async function second(ctxPage) {
   const hp = await evA(() => { const s = (typeof HELP_TOOLS !== 'undefined' ? JSON.stringify(HELP_TOOLS) : '') + document.documentElement.innerHTML.length; return { src: /Две вкладки \(1\.7\.49\)/.test(document.documentElement.innerHTML) }; });
   ok(hp.src, 'в справке есть абзац «Две вкладки (1.7.49)»', hp);
   const cl = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'changelog.json'), 'utf8'));
-  ok(cl[0] && cl[0].v === '1.7.49' && /вкладк/.test(JSON.stringify(cl[0])), 'в «Что нового» запись есть', cl[0] && cl[0].v);
+  const c49 = cl.find(x => x.v === '1.7.49');
+  ok(c49 && /вкладк/.test(JSON.stringify(c49)), 'в «Что нового» запись есть', c49 && c49.v);
 
   await B.close();
   done([...errors, ...errB]);

@@ -14,6 +14,7 @@ const D = {
   'welcome': ['Это пример проекта: нажмите «?» справа вверху, чтобы открыть справку. Двойной клик по блоку открывает его файлы.', 'This is a sample project. Press “?” at the top right for the manual. Double-click a block to open its files.'],
   'proj.default': ['Моя новелла', 'My visual novel'],
   'save.saved': ['Сохранено', 'Saved'], 'save.dirty': ['Сохраняю…', 'Saving…'], 'save.error': ['Не сохранено', 'Not saved'],
+  'save.at': ['Записано в браузер: {0}.', 'Written to the browser: {0}.'], 'save.atfile': ['В файл проекта: {0}.', 'To the project file: {0}.'],
   'save.tip': ['Автосохранение в браузере. Для надёжности скачивайте JSON (Ctrl+S).', 'Autosaved in this browser. Download a JSON backup (Ctrl+S) to be safe.'],
   'save.error.tip': ['Браузер не даёт сохранять данные сайта. Скачайте JSON, иначе изменения пропадут.', 'The browser blocks site storage. Download the JSON or changes will be lost.'],
   'save.ok': ['Файл «{0}» сохранён', 'Saved “{0}”'], 'save.fail': ['Не удалось сохранить файл', 'Could not save the file'],

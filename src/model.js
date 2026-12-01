@@ -47,7 +47,7 @@ let S = Object.assign({}, DEFAULT_S);
 let P = null;
 const UI = {
   sel: new Set(), edge: null, hits: null, connectMode: null, hoverEdge: null,
-  saveState: 'saved', lastBackup: 0
+  saveState: 'saved', lastBackup: 0, savedAt: 0
 };
 
 /* ---- индексация ---- */
@@ -534,7 +534,7 @@ function saveNow() {
     if (ok && freed.length) toast(t('sto.freed', freed.map(k => t(k)).join(', ')), 9000);
   }
   if (!ok) UI.saveWhy = lsQuotaErr() ? 'quota' : 'blocked';
-  else UI.saveWarnAt = 0;                                                           // после удачной записи следующая неудача снова предупредит сразу
+  else { UI.saveWarnAt = 0; UI.savedAt = Date.now(); }                              // после удачной записи следующая неудача снова предупредит сразу; время видно в подсказке метки
   setSaveState(ok ? 'saved' : 'error');
   if (!ok && typeof stoFailNotice === 'function') stoFailNotice(UI.saveWhy);
   if (ok && !freed.length && typeof stoWatch === 'function') stoWatch();           // предупреждение не затирает сообщение об уборке

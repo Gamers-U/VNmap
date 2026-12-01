@@ -53,6 +53,7 @@ async function deskSave(o = {}) {
     const r = await DESK.saveProject(slug(P.name) || 'project', bytes, !!o.as);
     if (r) {
       DS.path = r.path; DS.savedAt = Date.now(); UI.lastBackup = DS.savedAt; lsSet(LS_B, String(DS.savedAt));
+      if (typeof updateSaveBadge === 'function') updateSaveBadge();
       if (DS.rev === rev) DS.dirty = false;
       ok = true;
       if (SF.on) { if (r.path === was) await shareAfterSave(ents); else shareStop(true); }
