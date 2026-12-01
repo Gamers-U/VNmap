@@ -32,6 +32,7 @@ Object.assign(D, {
   'ml.undef': ['Строка {0}: имя «{2}» нигде в проекте не задано (ни в «Переменных», ни через default, define или $). Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project (not in Variables, nor via default, define or $). Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
   'ml.undef2': ['Строка {0}: имя «{2}» нигде в проекте не задано. Возможно, вы имели в виду «{3}». Иначе Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project. Maybe you meant “{3}”. Otherwise Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
   'ml.undef.rep': [' (повторов этого имени в главе: {0})', ' (repeats of this name in the chapter: {0})'],
+  'ml.undef.ext': ['Имя «{0}» задано вне проекта', 'The name “{0}” is set outside the project'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
   'ml.fix': ['Исправить в главе', 'Fix in this chapter'],
 });
@@ -409,6 +410,11 @@ function mlReport(add, node, file, lines, lead, known, only, defd) {
       }).join('\n');
       commit(true);
     } } : null;
+    if (code === 'undef') {                                                        // у каждого имени своя кнопка: «задано вне проекта»
+      arr.slice(0, ML_SHOW).forEach(x => add(x.level, mlMessage(x), { node, file, line: x.line }, { label: t('ml.undef.ext', x.arg), run: () => { P.extNames = [...new Set([...(P.extNames || []), x.arg])]; commit(true); } }));
+      if (arr.length > ML_SHOW) add('info', t('ml.more', arr.length - ML_SHOW), ref);
+      continue;
+    }
     arr.slice(0, ML_SHOW).forEach((x, i) => add(x.level, mlMessage(x), { node, file, line: x.line }, i === 0 ? fix : null));
     if (arr.length > ML_SHOW) add('info', t('ml.more', arr.length - ML_SHOW), ref);
   }

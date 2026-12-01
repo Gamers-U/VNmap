@@ -404,6 +404,11 @@ function regVars(st, list, qq) {
       onDelete: () => { P.vars = P.vars.filter(x => x !== v); P.edges.forEach(e => { e.sets = (e.sets || []).filter(x => x.v !== v.id); }); commit(true); renderReg(); scheduleEdges(); }
     }));
   });
+  if (!qq && (P.extNames || []).length) {                                  // имена, которые мини-проверка не считает опечатками (кнопка в отчёте «Сборка»)
+    const box = h('div', { class: 'chips' });
+    P.extNames.forEach((x, i) => box.append(h('span', { class: 'chip on static' }, x, h('button', { class: 'chip-x', 'data-tip': t('reg.ext.rm'), onclick: () => { P.extNames.splice(i, 1); commit(true); renderReg(); } }, icon('x', 11, 2.6)))));
+    list.append(h('div', { class: 'field reg-ext' }, h('div', { class: 'sec-head' }, h('b', t('reg.ext.title'))), h('div', { class: 'hint' }, t('reg.ext.hint')), box));
+  }
 }
 
 /* ---------- шрифты: выбор и образец ---------- */

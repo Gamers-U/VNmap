@@ -196,6 +196,7 @@ function compileProject(over, blobSet) {
   const known = new Set(['narrator', 'extend', 'centered', 'vcentered', 'nvl_narrator', 'adv']);
   const cc = typeof ccPrepare === 'function' ? ccPrepare() : null;          // свой код проекта (customcode.js): имена, которые он определяет
   if (cc) for (const n of cc.names) known.add(n);
+  for (const n of (P.extNames || [])) known.add(n);                         // заданы вне проекта (кнопка «Имя задано вне проекта» в отчёте)
   const chars = [], charTags = new Set();
   for (const c of P.characters) {
     if (!c.tag) { add('warn', t('cmp.char.notag', c.name || '?')); continue; }

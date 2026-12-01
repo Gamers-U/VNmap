@@ -43,6 +43,7 @@ const { launch, ok, done } = require('./lib.js');
   ok(await p.locator('#bb-empty').count() === 1 && await p.locator('#bb-nosel').count() === 1, 'пустая Библия: подсказки');
   await click('#bb-new');
   await p.waitForSelector('#bb-title');
+  await p.waitForSelector('.bb-row.on'); await p.waitForTimeout(200);                    // окно перерисовывается после выбора новой статьи: поля вписываем в уже готовые
   await p.fill('#bb-title', 'Алиса'); await p.fill('#bb-cat', 'Персонажи'); await p.fill('#bb-alias', 'Аля');
   await p.fill('#bb-ta', '## Кто это\nГлавная героиня.\n\n- первое\n- второе\n\n| Возраст | Рост |\n|---|---|\n| 16 | 165 |\n\nСм. [[Школа]] и **жирный**, *курсив*, https://example.com/x и [сайт](https://example.org).');
   ok(await ev(() => P.bible.length === 1 && P.bible[0].title === 'Алиса' && P.bible[0].cat === 'Персонажи' && P.bible[0].alias === 'Аля'), 'статья создана, поля сохраняются');
