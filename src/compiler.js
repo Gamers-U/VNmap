@@ -88,7 +88,17 @@ function compileProject(over, blobSet) {
   walk(start); bonus.forEach(walk);
   const reachable = new Set(seen);
   const rest = real.filter(n => !seen.has(n.id)).sort(byXY);
-  rest.filter(n => !nodeIsHook(n)).forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  /* переходы в тексте глав (jump, call) тоже ведут к блокам: без стрелки на карте блок в игре всё равно достижим («Анализ сюжета» это уже учитывает) */
+  const viaCode = new Set();
+  if (typeof jumpAnalysis === 'function') {
+    try {
+      const links = jumpAnalysis().links, reach = new Set(seen);
+      if (typeof jumpNamedTargets === 'function') for (const id of jumpNamedTargets()) if (!reach.has(id)) { reach.add(id); viaCode.add(id); }          // Jump("имя") в экране, call expression "имя"
+      for (let more = true; more;) { more = false; for (const L of links) if (reach.has(L.from) && !reach.has(L.to)) { reach.add(L.to); viaCode.add(L.to); more = true; } }
+    } catch (e) { /* без переходов по коду */ }
+  }
+  rest.filter(n => !nodeIsHook(n) && !viaCode.has(n.id)).forEach(n => add('warn', t('cmp.unreach', n.title), { node: n }));
+  if (viaCode.size) add('info', t('cmp.unreach.code', viaCode.size));
   for (const n of real) for (const f of n.files || []) {                  // черновики ИИ с пометкой, которые автор ещё не перечитал
     const ai = String(f.script || '').split('\n').findIndex(l => /ИИ-черновик/.test(l));
     if (ai >= 0) add('warn', t('cmp.aidraft', n.title, f.title || f.filename || '?'), { node: n, file: f, line: ai + 1 });
@@ -475,7 +485,7 @@ function compileProject(over, blobSet) {
     if (F.self) { L.push(...F.lines); L.push('return'); }
     else {
       L.push(`label ${F.label}:`);
-      if (F.lines.length) F.lines.forEach(l => L.push(l.trim() ? '    ' + l : ''));
+      if (F.lines.length) { const tri = rpyTriMask(F.lines); F.lines.forEach((l, i) => L.push(tri[i] ? l : l.trim() ? '    ' + l : '')); }      // строки внутри тройных кавычек остаются дословными: отступ изменил бы сам текст
       else { L.push('    # ' + t('cmp.todo')); L.push('    pass'); }
       L.push('    return');
     }

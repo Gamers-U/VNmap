@@ -64,7 +64,9 @@ function jumpAnalysis() {
         if (RE_J_MENU.test(body)) { stack.push({ indent: ind, kind: 'menu' }); return; }
         if (stack.some(x => x.kind === 'menu') && (m = RE_J_CHOICE.exec(body))) { stack.push({ indent: ind, kind: 'choice', caption: m[1].slice(1, -1), cond: m[2] || '' }); return; }
         if (!(m = RE_J_STMT.exec(body))) return;
-        const stmt = m[1], rawTarget = m[2].replace(/^["']|["']$/g, '');
+        const stmt = m[1];
+        let rawTarget = m[2].replace(/^["']|["']$/g, '');
+        { const tm = /^([\p{L}_.][\p{L}\p{N}_.]*)\s*(?:\(.*\))?\s*(?:pass\b.*)?(?:from\s+[\p{L}_][\p{L}\p{N}_]*)?\s*$/u.exec(rawTarget); if (tm) rawTarget = tm[1]; }          // «call имя from _call_имя» и «call имя(арг)»: цель только имя (1.7.62)
         const tg = targets.get(jKey(rawTarget));
         const conds = stack.map(jumpCondText).filter(Boolean);
         const first = stack.find(x => x.kind !== 'menu');
@@ -82,6 +84,15 @@ function jumpAnalysis() {
   const data = { links: [...pairs.values()] };
   JUMP_CACHE = { ver: DATA_VER, nodes: P.nodes.length, lang: S.lang, data };
   return data;
+}
+const RE_J_NAMED = /(?:\b(?:Jump|Call)|\brenpy\s*\.\s*(?:jump|call|call_in_new_context|jump_out_of_context)|\b(?:jump|call)\s+expression)\s*\(?\s*["']([\p{L}_.][\p{L}\p{N}_.]*)["']/gu;
+/** Блоки, на метки которых что-то ссылается по имени в кавычках (Jump("имя") в экране, renpy.call("имя"), call expression "имя"): откуда, не видно, но они достижимы. */
+function jumpNamedTargets() {
+  const targets = jumpTargetMap(), out = new Set();
+  const scan = text => { for (const m of String(text || '').matchAll(RE_J_NAMED)) { const tg = targets.get(jKey(m[1])); if (tg && tg.node) out.add(tg.node.id); } };
+  for (const n of P.nodes) if (n.type !== 'note') for (const f of n.files || []) scan(f.script);
+  for (const c of (P.code || [])) if (c && c.on !== false) scan(c.text);
+  return out;
 }
 /** Что написать на плашке стрелки. */
 function jumpLabel(L) {

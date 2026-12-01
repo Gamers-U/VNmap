@@ -649,6 +649,7 @@ const D = {
   'cmp.fix.setstart': ['Сделать стартовым', 'Make it the start'],
   'cmp.aidraft': ['В блоке «{0}», глава «{1}», остался черновик ИИ с пометкой «ИИ-черновик»: перечитайте текст, поправьте и удалите строку с пометкой.', 'In block “{0}”, chapter “{1}”, an AI draft with the “ИИ-черновик” mark is left: reread the text, fix it and delete the line with the mark.'],
   'cmp.unreach': ['Блок «{0}» недостижим от старта: к нему не ведёт ни одна стрелка.', 'Block “{0}” is unreachable from the start: no arrow leads to it.'],
+  'cmp.unreach.code': ['Блоков, к которым ведут только переходы в тексте глав (jump, call), без стрелок на карте: {0}. В игре они достижимы; связи видно в слое «Стрелки по коду».', 'Blocks reached only by jump or call in chapter text, with no arrow on the map: {0}. They are reachable in the game; the links show in the “Arrows from code” layer.'],
   'cmp.unreach.tag': ['недостижим', 'unreachable'],
   'cmp.label.dup': ['Метка «{0}» объявлена в нескольких файлах', 'Label “{0}” is declared in several files'],
   'cmp.label.bad': ['Метка «{0}» недопустима для Ren\'Py, использована «{1}»', 'Label “{0}” is invalid for Ren\'Py, “{1}” is used'],

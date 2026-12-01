@@ -107,11 +107,16 @@ function rpiLogical(lines, i) {
   while (d > 0 && j + 1 < lines.length && j - i < 300) { j++; text += ' ' + rpiCut(lines[j]).trim(); d = rpiDepth(text); }
   return { text: text.trim(), end: j };
 }
+const RPI_TRI = new WeakMap();
+/** Маска строк внутри тройных кавычек (rpyTriMask) для массива строк; считается один раз на массив. */
+function rpiTri(lines) { let m = RPI_TRI.get(lines); if (!m) { m = rpyTriMask(lines); RPI_TRI.set(lines, m); } return m; }
 /** Последняя строка блока, который начинается на строке from (с учётом комментариев в колонке 0 внутри блока). */
 function rpiBlockEnd(lines, from) {
+  const tri = rpiTri(lines);
   let last = from, j = from + 1;
   while (j < lines.length) {
     const l = lines[j];
+    if (tri[j]) { last = j; j++; continue; }                   // продолжение строки в тройных кавычках: часть блока, даже в нулевой колонке
     if (rpiBlank(l)) { j++; continue; }
     if (rpiInd(l) > 0) { last = j; j++; continue; }
     if (rpiCom(l)) {
@@ -125,26 +130,27 @@ function rpiBlockEnd(lines, from) {
 }
 /** Убирает общий отступ. */
 function rpiDedent(lines) {
+  const tri = rpiTri(lines);
   let base = Infinity;
-  for (const l of lines) if (!rpiBlank(l) && rpiInd(l) > 0) base = Math.min(base, rpiInd(l));
+  lines.forEach((l, i) => { if (!tri[i] && !rpiBlank(l) && rpiInd(l) > 0) base = Math.min(base, rpiInd(l)); });
   if (!isFinite(base)) base = 0;
-  return lines.map(l => rpiBlank(l) ? '' : l.slice(Math.min(base, rpiInd(l))));
+  return lines.map((l, i) => tri[i] ? l : rpiBlank(l) ? '' : l.slice(Math.min(base, rpiInd(l))));   // текст внутри тройных кавычек остаётся дословным
 }
 const rpiTrimEnd = lines => { const o = lines.slice(); while (o.length && rpiBlank(o[o.length - 1])) o.pop(); return o; };
 
 /** Верхнеуровневые операторы: [{ s, e, head }] (e — последняя содержательная строка). */
 function rpiTopStmts(lines) {
-  const out = [];
+  const out = [], tri = rpiTri(lines);
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (rpiBlank(l) || rpiCom(l) || rpiInd(l) > 0) continue;
+    if (tri[i] || rpiBlank(l) || rpiCom(l) || rpiInd(l) > 0) continue;
     const lg = rpiLogical(lines, i);
     out.push({ s: i, e: lg.end, head: lg.text });
     i = lg.end;
   }
   for (let k = 0; k < out.length; k++) {
     let e = (k + 1 < out.length ? out[k + 1].s : lines.length) - 1;
-    while (e > out[k].s && (rpiBlank(lines[e]) || (rpiCom(lines[e]) && rpiInd(lines[e]) === 0))) e--;
+    while (e > out[k].s && !tri[e] && (rpiBlank(lines[e]) || (rpiCom(lines[e]) && rpiInd(lines[e]) === 0))) e--;
     out[k].e = Math.max(e, out[k].e);
   }
   return out;

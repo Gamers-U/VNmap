@@ -7,6 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const { launch, ok, done } = require('./lib');
 
+/* Настоящие ошибки авторов, найденные мини-проверкой в играх GitHub (проверено по исходникам): «show tw happy:» без блока под ним (GameJamVisualNovel, script.rpy:435) и «elif a = b:» (gameJam23, rpg_fight.rpy:106). */
+const REAL_AUTHOR_BUGS = [/GameJamVisualNovel\/game\/script\.rpy:435$/, /gameJam23\/game\/rpg_fight\.rpy:106$/];
+
 function walk(d, out) {
   for (const f of fs.readdirSync(d, { withFileTypes: true })) {
     if (f.name === '.git') continue;
@@ -92,13 +95,20 @@ function walk(d, out) {
     console.log('— настоящие игры: ' + roots.join(', '));
     const files = roots.flatMap(d => walk(d, []));
     const by = {};
-    let lines = 0;
+    let lines = 0, real = 0;
     for (let i = 0; i < files.length; i += 40) {
       const chunk = files.slice(i, i + 40).map(f => fs.readFileSync(f, 'utf8'));
-      const r = await ev(c => c.map(t => { const ls = t.replace(/\r\n?/g, '\n').split('\n'); return { n: ls.length, found: mlLint(ls, new Set()).map(y => y.code) }; }), chunk);
-      for (const x of r) { lines += x.n; for (const c of x.found) by[c] = (by[c] || 0) + 1; }
+      const r = await ev(c => c.map(t => { const ls = t.replace(/\r\n?/g, '\n').split('\n'); return { n: ls.length, found: mlLint(ls, new Set()).map(y => y.code + ':' + y.line) }; }), chunk);
+      r.forEach((x, k) => {
+        lines += x.n;
+        for (const f of x.found) {
+          const c = f.split(':')[0], where = files[i + k].replace(/\\/g, '/') + ':' + f.split(':')[1];
+          if (REAL_AUTHOR_BUGS.some(re => re.test(where))) { real++; continue; }          // проверено по исходнику: это ошибка автора игры, а не ложная находка
+          by[c] = (by[c] || 0) + 1;
+        }
+      });
     }
-    console.log('   файлов: ' + files.length + ', строк: ' + lines + ', находки: ' + JSON.stringify(by));
+    console.log('   файлов: ' + files.length + ', строк: ' + lines + ', находки: ' + JSON.stringify(by) + (real ? ', настоящих ошибок авторов: ' + real : ''));
     const forbidden = ['lbl', 'paren', 'noblock', 'inq', 'nbsp', 'indent', 'dedent', 'colon', 'orphan', 'unclosed', 'eq', 'curly', 'brace', 'dollar', 'bracket'];
     const hit = forbidden.filter(c => by[c]);
     ok(files.length > 50 && hit.length === 0, 'в настоящих играх нет находок вида «ошибка скрипта»', { hit, by });

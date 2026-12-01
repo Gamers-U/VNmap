@@ -74,7 +74,7 @@ function mlInterps(text) {
   }
   return out;
 }
-const mlUnknownName = (nm, known) => !known.has(nm) && !ML_INTERP_OK.has(nm);
+const mlUnknownName = (nm, known) => nm[0] !== '_' && !known.has(nm) && !ML_INTERP_OK.has(nm);      // имена с «_» в начале ведёт сам Ren'Py (_return, _last_say_who…): подстановка [_return] верна (1.7.62)
 /** Исправление: подстановка с неизвестным именем становится обычной скобкой («[[»). Меняет только текст в кавычках. null, если менять нечего. */
 function mlFixInterp(line, known) {
   const out = String(line).replace(/(["'])((?:\\.|(?!\1)[^\\])*)\1/g, (all, q, inner) => {
@@ -178,6 +178,30 @@ function mlUndefined(code, defd) {
   return mlNames(code).filter(n => !ML_PY_KW.has(n) && !ML_PY_OK.has(n) && !defd.has(n) && n[0] !== '_' && !/^\p{Lu}/u.test(n));
 }
 
+/** Для каждой строки: начинается ли она внутри строки в тройных кавычках (1.7.62). Такая строка — часть текста, а не отдельная команда:
+    её нельзя считать концом метки, пустой строкой или комментарием и нельзя сдвигать (иначе меняется сам текст). Кавычки в комментариях и в обычных строках не в счёт. */
+function rpyTriMask(lines) {
+  const out = new Array(lines.length).fill(false);
+  let tri = null;
+  for (let i = 0; i < lines.length; i++) {
+    const s = String(lines[i]);
+    if (tri) out[i] = true;
+    let k = 0;
+    while (k < s.length) {
+      const c = s[k];
+      if (tri) { if (c === '\\') { k += 2; continue; } if (s.startsWith(tri, k)) { tri = null; k += 3; continue; } k++; continue; }
+      if (c === '#') break;
+      if (c === '"' || c === "'") {
+        if (s.startsWith(c.repeat(3), k)) { tri = c.repeat(3); k += 3; continue; }
+        let j = k + 1;
+        while (j < s.length && s[j] !== c) j += s[j] === '\\' ? 2 : 1;
+        k = j + 1; continue;
+      }
+      k++;
+    }
+  }
+  return out;
+}
 function mlScan(lines) {
   const recs = lines.map((raw, i) => ({ i, raw, code: '', strs: [], skip: false, comment: false, find: [] }));
   let tri = null;                                           // открытая тройная кавычка: { q, line }
@@ -432,7 +456,7 @@ function mlLint(lines, known, defd) {
       }
     }
     /* код после «jump» или «return» на том же уровне отступа никогда не выполняется (1.7.59) */
-    { const pv = sib[ind]; if (pv && (pv.w === 'jump' || pv.w === 'return') && first !== 'label' && first !== 'else' && first !== 'elif' && !ML_FOREIGN.has(first)) add(r, 'dead', 'warn', { arg: pv.w, near: pv.line }); }
+    { const pv = sib[ind]; if (pv && (pv.w === 'jump' || pv.w === 'return') && first !== 'label' && first !== 'else' && first !== 'elif' && !ML_FOREIGN.has(first) && !/^(?:return|pass)$/.test(code.trim())) add(r, 'dead', 'warn', { arg: pv.w, near: pv.line }); }      // одинокий «return» или «pass» после jump — привычка авторов, игре не мешает (1.7.62)
     sib[ind] = { w: first, line: r.i + 1 };
     const endsColon = /:\s*$/.test(code);
     const bs = /\\\s*$/.test(code), b = mlBalance(code);
