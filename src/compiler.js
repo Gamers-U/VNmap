@@ -280,7 +280,7 @@ function compileProject(over, blobSet) {
       usedImgs.get(nm).refs.push(ref);
     });
     for (const l of out) {
-      let m = /^\s*(?:jump|call)\s+([A-Za-z_]\w*)/.exec(l);
+      let m = /^\s*(?:jump|call)\s+(?!(?:expression|screen)\b)([A-Za-z_]\w*)(?=\s|\(|#|$)/.exec(l);
       if (m && !/^\s*#/.test(l)) jumps.push({ to: m[1], ref, kw: l.trim().split(/\s/)[0] });
       m = /^\s*([A-Za-z_]\w*)(?:\s+[\w@.]+)*\s+"/.exec(l);
       if (m && !CMP_NOT_SPEAKER.has(m[1]) && !known.has(m[1]) && !unknownSpk.has(m[1])) unknownSpk.set(m[1], ref);

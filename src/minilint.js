@@ -31,6 +31,11 @@ Object.assign(D, {
   'ml.orphan2': ['Строка {0}: «{2}» без «if» на том же уровне отступа. Ren\'Py остановится с синтаксической ошибкой. Ближайший «if» на строке {3} стоит левее: сдвиньте «{2}» (и его блок) на уровень этого «if»: {1}', 'Line {0}: “{2}” without an “if” at the same indent level. Ren\'Py will stop with a syntax error. The nearest “if” on line {3} is further left: move “{2}” (and its block) to that “if” level: {1}'],
   'ml.undef': ['Строка {0}: имя «{2}» нигде в проекте не задано (ни в «Переменных», ни через default, define или $). Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project (not in Variables, nor via default, define or $). Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
   'ml.undef2': ['Строка {0}: имя «{2}» нигде в проекте не задано. Возможно, вы имели в виду «{3}». Иначе Ren\'Py остановит игру ошибкой NameError, когда дойдёт до этой строки. Если переменная задана в другом файле игры, добавьте её в «Переменные»{4}: {1}', 'Line {0}: the name “{2}” is not set anywhere in the project. Maybe you meant “{3}”. Otherwise Ren\'Py will stop the game with a NameError when it reaches this line. If the variable is set in another game file, add it to Variables{4}: {1}'],
+  'ml.lbl.digit': ['Строка {0}: имя метки «{2}» начинается с цифры. Ren\'Py такие имена не принимает и остановится с синтаксической ошибкой. Имя должно начинаться с буквы или «_», например «{3}». Не забудьте поправить «jump» и «call» на эту метку: {1}', 'Line {0}: the label name “{2}” starts with a digit. Ren\'Py does not accept such names and will stop with a syntax error. A name must start with a letter or “_”, for example “{3}”. Do not forget to change “jump” and “call” to this label too: {1}'],
+  'ml.lbl.chars': ['Строка {0}: в имени метки «{2}» есть недопустимый знак «{4}». В имени можно только буквы, цифры и «_» (точка бывает только в локальной метке), иначе Ren\'Py остановится с синтаксической ошибкой. Например, «{3}». Не забудьте поправить «jump» и «call» на эту метку: {1}', 'Line {0}: the label name “{2}” has a character that is not allowed: “{4}”. A name may only have letters, digits and “_” (a dot is only for a local label), otherwise Ren\'Py will stop with a syntax error. For example, “{3}”. Do not forget to change “jump” and “call” to this label too: {1}'],
+  'ml.lbl.space': ['Строка {0}: в имени метки пробел («{2} {4}»). Имя метки — одно слово, иначе Ren\'Py остановится с синтаксической ошибкой. Например, «{3}». Не забудьте поправить «jump» и «call» на эту метку: {1}', 'Line {0}: there is a space in the label name (“{2} {4}”). A label name is one word, otherwise Ren\'Py will stop with a syntax error. For example, “{3}”. Do not forget to change “jump” and “call” to this label too: {1}'],
+  'ml.lbl.kw': ['Строка {0}: «{2}» — служебное слово Ren\'Py, метку так назвать нельзя: игра остановится с синтаксической ошибкой. Например, «{3}»: {1}', 'Line {0}: “{2}” is a Ren\'Py keyword and cannot be a label name: the game will stop with a syntax error. For example, “{3}”: {1}'],
+  'ml.lbl.empty': ['Строка {0}: у метки нет имени. После «label» нужно слово, например «label start:»: {1}', 'Line {0}: the label has no name. “label” must be followed by a word, for example “label start:”: {1}'],
   'ml.undef.rep': [' (повторов этого имени в главе: {0})', ' (repeats of this name in the chapter: {0})'],
   'ml.undef.ext': ['Имя «{0}» задано вне проекта', 'The name “{0}” is set outside the project'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
@@ -285,6 +290,45 @@ function mlFixDollar(line) {
   return m && !/^\s*(?:define|default)\b/.test(line) ? m[1] + '$ ' + m[2] : null;
 }
 
+/* ====== Имена меток (1.7.58) ====== */
+/** Слова, которые Ren'Py не принимает как имя метки. */
+const ML_LBL_KW = new Set('as at behind call expression hide if in image init jump menu onlayer python return scene show with while zorder'.split(' '));
+/** Подсказка: похожее допустимое имя. */
+function mlLabelHint(tok, kind) {
+  let h = tok.replace(/[^A-Za-z0-9_ -�]+/g, '_').replace(/^_+(?=[0-9])/, '');
+  if (/^[0-9]/.test(h)) h = 'l_' + h;
+  if (kind === 'kw') h += '_label';
+  return h || 'start';
+}
+/** Имя метки целиком (без скобок и двоеточия): null, если Ren'Py его примет, иначе { kind, arg, ch }. */
+function mlLabelName(tok) {
+  const parts = tok.split('.');
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!p) { if (i === 0 && parts.length === 2 && parts[1]) continue; return { kind: 'chars', arg: tok, ch: '.' }; }       // «.локальная» можно, «a..b» и «a.» нельзя
+    if (/^[0-9]/.test(p)) return { kind: 'digit', arg: tok, ch: '' };
+    const bad = /[^A-Za-z0-9_ -�]/.exec(p);
+    if (bad) return { kind: 'chars', arg: tok, ch: bad[0] };
+  }
+  if (parts.length === 1 && ML_LBL_KW.has(tok)) return { kind: 'kw', arg: tok, ch: '' };
+  return null;
+}
+/** Проверка строки «label …», «jump …», «call …» (code — строка без комментария и текста в кавычках). */
+function mlLabelCheck(code, first) {
+  const rest = code.slice(first.length);
+  if (rest && !/^\s/.test(rest)) return null;
+  const body = rest.trim();
+  if (first !== 'label' && (!body || /^(?:expression|screen)\b/.test(body))) return null;           // «jump expression …» и «call screen …» — другое
+  const tok = (/^[^\s(:#]*/.exec(body) || [''])[0], after = body.slice(tok.length).trim();
+  let bad = null;
+  if (first === 'label' && !tok) bad = after ? { kind: 'empty', arg: '', ch: '' } : null;
+  else if (first === 'label' && after && !/^[(:]/.test(after)) bad = { kind: 'space', arg: tok, ch: after.split(/[\s(:]/)[0] };
+  else if (tok) bad = mlLabelName(tok);
+  if (!bad) return null;
+  bad.hint = bad.kind === 'empty' ? '' : bad.kind === 'space' ? mlLabelHint(tok + '_' + bad.ch, '') : mlLabelHint(tok, bad.kind);
+  return bad;
+}
+
 /** Главная функция: список находок по строкам скрипта. lines — строки без переводов строки. */
 function mlLint(lines, known, defd) {
   const recs = mlScan(lines), out = [];
@@ -321,6 +365,7 @@ function mlLint(lines, known, defd) {
     if (prev && prev.opener && ind <= prev.ind) add(prev.r, 'noblock', 'error');
     /* что за команда */
     const first = (/^[A-Za-z_][\w]*/.exec(code) || [''])[0];
+    if ((first === 'label' || first === 'jump' || first === 'call') && !r.strs.length) { const lb = mlLabelCheck(code, first); if (lb) add(r, 'lbl', 'error', lb); }          // имя метки, которое Ren'Py не примет (1.7.58)
     /* «else» и «elif» должны идти сразу за «if» или «elif» с тем же отступом */
     for (const k of Object.keys(sib)) if (+k > ind) delete sib[k];
     if (first === 'else' || first === 'elif') {
@@ -376,6 +421,7 @@ function mlMessage(f) {
     case 'tagmis': case 'tagopen': return t('ml.' + f.code, f.line, f.arg);
     case 'interp': return t('ml.interp', f.line, q, f.arg);
     case 'undef': { const rep = f.more ? t('ml.undef.rep', f.more) : ''; return f.near ? t('ml.undef2', f.line, q, f.arg, f.near, rep) : t('ml.undef', f.line, q, f.arg, '', rep); }
+    case 'lbl': return t('ml.lbl.' + f.kind, f.line, q, f.arg, f.hint, f.ch);
     case 'orphan': return f.near ? t('ml.orphan2', f.line, q, f.arg, f.near) : t('ml.orphan', f.line, q, f.arg);
     case 'colon': return t('ml.colon', f.line, f.extra, q);
     case 'nbsp': return t('ml.nbsp', f.line, JSON.stringify(q).slice(1, -1).replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), '␣'));
