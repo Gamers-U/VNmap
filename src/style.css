@@ -3176,3 +3176,33 @@ html.has-winbar.wb-auto:not(.wb-peek) .wb-hot{display:block}
 .axu-ext-s{margin:6px 0 4px;padding-left:20px;font-size:13px;line-height:1.5}
 .axu-extc .axu-ta.mono{font-size:12px;min-height:110px}
 .axu-chk{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+
+/* ---- «Чем вы пользуетесь» (usage.js) ---- */
+.use-m{width:min(820px,96vw);max-height:92vh;display:flex;flex-direction:column}
+.use-m .m-wrap{display:flex;flex-direction:column;min-height:0;flex:1}
+.use-body{padding:4px 18px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px;min-height:0}
+.use-sw{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.use-sum{font-size:13px;color:var(--text2)}
+.use-sec{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.use-h{padding:7px 12px;font-weight:600;font-size:12px;letter-spacing:.02em;background:var(--panel2,var(--panel));border-bottom:1px solid var(--line)}
+.use-sec>.hint{padding:6px 12px}
+.use-list{display:flex;flex-direction:column}
+.use-row{display:grid;grid-template-columns:minmax(150px,1.3fr) minmax(70px,1fr) 52px minmax(110px,.8fr) auto;gap:10px;align-items:center;padding:6px 12px;font-size:13px;border-bottom:1px solid var(--line2,var(--line))}
+.use-row:last-child{border-bottom:0}
+.use-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.use-name b{font-weight:600;overflow-wrap:anywhere}
+.use-tag{font-size:11px;color:var(--text2);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+.use-badge{font-size:11px;border-radius:6px;padding:1px 6px}
+.use-badge.often{background:color-mix(in srgb,var(--ok,#3fb27f) 18%,transparent);color:var(--ok,#3fb27f)}
+.use-badge.stale{background:color-mix(in srgb,var(--warn,#d9a441) 18%,transparent);color:var(--warn,#d9a441)}
+.use-bar{height:8px;border-radius:4px;background:var(--surface3,var(--line));overflow:hidden}
+.use-bar i{display:block;height:100%;background:var(--accent,#6c8cff);border-radius:4px}
+.use-n{text-align:right;font-variant-numeric:tabular-nums}
+.use-last{color:var(--text2);font-size:12px}
+.use-act{display:flex;justify-content:flex-end}
+.use-nrow{display:flex;align-items:center;gap:8px;padding:5px 12px;border-bottom:1px solid var(--line2,var(--line));font-size:13px}
+.use-nrow:last-of-type{border-bottom:0}
+.use-nic{display:inline-flex;color:var(--text2)}
+.use-nn{flex:1;min-width:0;overflow-wrap:anywhere}
+.use-text{width:100%;box-sizing:border-box}
+@media (max-width:640px){.use-row{grid-template-columns:1fr auto;grid-template-areas:'n c' 'b b' 'l a'}.use-name{grid-area:n}.use-n{grid-area:c}.use-bar{grid-area:b}.use-last{grid-area:l}.use-act{grid-area:a}}

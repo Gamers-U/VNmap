@@ -52,8 +52,11 @@ const REG_TAB_OF = { gui: 'gui', bg: 'bg', sprite: 'sprite', music: 'audio', sfx
 /* ---------- команды ---------- */
 function palCommands() {
   const L = [], anchor = () => document.querySelector('.tools-btn') || document.querySelector('.more-btn') || document.querySelector('#topbar .tbn');
-  const add = (title, ic, run, kw, kbd, id) => { const c = { title, ic, run, kw: (kw || '') + ' ' + title, kbd, id }; c.kw += ' ' + palIntentKw(c); L.push(c); };
-  for (const x of TOOL_ITEMS) if (uiShow(x.id)) add(t(x.key), x.ic, () => x.run(anchor()), x.kw || '', x.kbd, x.id);
+  const add = (title, ic, run, kw, kbd, id) => {
+    const isTool = !!id && TOOL_ITEMS.some(x => x.id === id);                                       // функции из «Инструментов» считает toolRun, остальное считаем здесь
+    const c = { title, ic, run: isTool ? run : () => { useTick('cmd:' + (id || title), title, 'cmd'); run(); }, kw: (kw || '') + ' ' + title, kbd, id }; c.kw += ' ' + palIntentKw(c); L.push(c);
+  };
+  for (const x of TOOL_ITEMS) if (uiShow(x.id)) add(t(x.key), x.ic, () => toolRun(x, anchor()), x.kw || '', x.kbd, x.id);
   for (const tp of NODE_TYPES) add(t('pal.add', t('type.' + tp)), TYPE_ICON[tp], () => addNodeAtCenter(tp), 'add new block создать добавить блок ' + t('type.' + tp));
   add(t('c.fit'), 'fit', () => fitAll(), 'fit zoom map показать всю карту масштаб', 'F');
   add(t('ui.pin.add'), 'pin', () => openSettingsWindow('bar'), 'pin pinned toolbar button закрепить закрепление функцию кнопку панель вынести на панель');
@@ -70,6 +73,7 @@ function palCommands() {
   if (DESK) add(t('drive.menu'), 'cloud', () => openDrivePanel(), 'drive google диск облако');
   add(t('ai.pal'), 'wand', () => openSettingsWindow('ai'), 'ai assistant helper gemini gpt claude deepseek groq ollama key api model hardware gpu ram vram download local ии нейросеть помощник ключ апи модель железо видеокарта память скачать локальная подбор');
   add(t('dgn.pal'), 'info', () => openDiag(), t('dgn.kw'));
+  add(t('use.pal'), 'chart', () => openUsage(), t('use.kw'), undefined, 'usage');
   add(t('wn.pal'), 'history', () => openWhatsNew(), 'changelog whats new release notes version history updates что нового изменения история версий обновления список изменений новое');
   add(t('ui.settings'), 'sliders', () => openSettingsWindow(), 'settings preferences mode simple professional настройки режим простой профессиональный подключения модули');
   add(t('top.help'), 'help', () => openHelp(), 'help справка помощь', '?');
@@ -226,6 +230,7 @@ function palSort(items) { return items.slice().sort((a, b) => a.score - b.score 
 
 function openSearch(initial) {
   if (SEARCH && !SEARCH.m.closed) { const i = $('#search-q'); if (i) i.focus(); return; }
+  useTick('cmd:search', t('use.k.search'), 'cmd');
   closePopover();
   const st = { sel: 0, items: [], all: [], q: '', kind: 'all', counts: {} };
   SEARCH = st;

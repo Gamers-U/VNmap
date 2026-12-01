@@ -3,7 +3,10 @@
 const BTN = {};
 
 function tbtn(ic, label, tip, onClick, cls = '') {
-  return h('button', { class: 'btn tbn ' + cls, 'data-tip': tip || label, onclick: ev => onClick(ev.currentTarget, ev) }, icon(ic, 18), label ? h('span', { class: 'tlbl' }, label) : null);
+  const pinned = /\bpin-btn\b/.test(cls);                                      // закреплённую функцию считает toolRun (счётчик «Чем вы пользуетесь»), остальные кнопки панели считаем здесь
+  const cl = cls.split(/\s+/).filter(c => c && c !== 'on'), name = label || String(tip || '').split('. ')[0].replace(/\s*\(.*$/, '');
+  const ukey = 'bar:' + (cl.length ? cl.join(' ') : (ic === 'sun' || ic === 'moon' ? 'theme' : ic) + ':' + name);    // «Блок» и «Приблизить» оба со значком plus: различаются по названию
+  return h('button', { class: 'btn tbn ' + cls, 'data-tip': tip || label, onclick: ev => { if (!pinned) useTick(ukey, name, 'bar'); onClick(ev.currentTarget, ev); } }, icon(ic, 18), label ? h('span', { class: 'tlbl' }, label) : null);
 }
 /** Кнопки правой части панели по id. Какие показывать и в каком порядке, решают режим интерфейса и вкладка «Панель» в Настройках (uimode.js). */
 function barBuilders() {
@@ -35,7 +38,7 @@ function barBuilders() {
 /** Кнопка закреплённой функции: значок и название, как у «Запуск» и «Реестр»; у пункта с подменю («Команда») открывается меню. */
 function pinButton(id) {
   const it = TOOL_ITEMS.find(x => x.id === id); if (!it) return null;
-  const b = tbtn(it.ic, pinLabel(it), pinLabel(it) + (it.kbd ? ' (' + it.kbd + ')' : ''), el => (it.sub ? menuAt(el, it.sub()) : it.run(el)), 'pin-btn');
+  const b = tbtn(it.ic, pinLabel(it), pinLabel(it) + (it.kbd ? ' (' + it.kbd + ')' : ''), el => (it.sub ? menuAt(el, it.sub()) : toolRun(it, el)), 'pin-btn');
   b.dataset.pin = id; return b;
 }
 /** Правая часть верхней панели: зависит от режима интерфейса и настройки «Панель» (uimode.js). */

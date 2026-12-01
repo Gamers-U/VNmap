@@ -152,7 +152,7 @@ function barPinPicker(anchor, render) {
 function barReset() { const c = uiCfg(); delete c.bar; delete c.dock; saveSettings(); buildChrome(); }
 /** Пункт меню из TOOL_ITEMS: обычный, а у пункта с `sub` (например «Команда») раскрывается сбоку подменю, а не заменяет меню. */
 const toolPin = it => barPinnable(it) ? { on: barPinned(it.id), tip: t(barPinned(it.id) ? 'ui.pin.off' : 'ui.pin.tip'), toggle: () => setTimeout(() => barPinToggle(it.id), 0) } : null;
-const toolEntry = (it, anchor) => it.sub ? { label: t(it.key), icon: it.ic, sub: it.sub, pin: toolPin(it) } : { label: t(it.key), icon: it.ic, kbd: it.kbd, onClick: () => setTimeout(() => it.run(anchor), 0), pin: toolPin(it) };
+const toolEntry = (it, anchor) => it.sub ? { label: t(it.key), icon: it.ic, sub: it.sub, pin: toolPin(it) } : { label: t(it.key), icon: it.ic, kbd: it.kbd, onClick: () => setTimeout(() => toolRun(it, anchor), 0), use: false, pin: toolPin(it) };
 /** Строка разделов для профессионального режима; в простом её нет. Раздел без доступных пунктов (выключен модуль) или скрытый в «Панели» не рисуется. */
 function uiStrip() {
   if (!uiPro()) return null;
@@ -284,7 +284,7 @@ function openSettingsWindow(tab) {
         const now = Date.now(); taps = now - tapT > 2500 ? 1 : taps + 1; tapT = now;
         if (taps >= 7 && !S.devUnlocked) { S.devUnlocked = true; saveSettings(); toast(t('dev.unlocked')); st.tab = 'view'; render(); }
       });
-      return h('div', { class: 'm-wrap' }, modalHead(t('ui.settings'), m), st.body, h('div', { class: 'set-foot' }, ver, h('button', { class: 'btn sm', id: 'set-diag', type: 'button', onclick: () => openDiag() }, icon('info', 13), t('dgn.set')), h('button', { class: 'btn sm', id: 'set-wn', type: 'button', onclick: () => openWhatsNew() }, icon('history', 13), t('wn.set'))));
+      return h('div', { class: 'm-wrap' }, modalHead(t('ui.settings'), m), st.body, h('div', { class: 'set-foot' }, ver, h('button', { class: 'btn sm', id: 'set-diag', type: 'button', onclick: () => openDiag() }, icon('info', 13), t('dgn.set')), h('button', { class: 'btn sm', id: 'set-use', type: 'button', onclick: () => openUsage() }, icon('chart', 13), t('use.set')), h('button', { class: 'btn sm', id: 'set-wn', type: 'button', onclick: () => openWhatsNew() }, icon('history', 13), t('wn.set'))));
     },
   });
 }
