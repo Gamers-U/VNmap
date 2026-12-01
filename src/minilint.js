@@ -25,6 +25,7 @@ Object.assign(D, {
   'ml.paren': ['Строка {0}: скобки не сходятся: {1}', 'Line {0}: the brackets do not match: {1}'],
   'ml.unknown': ['Строка {0}: не похоже на команду Ren\'Py. Обычный текст оформляется как реплика в кавычках: {1}', 'Line {0}: this does not look like a Ren\'Py command. Plain text must be written as a line in quotes: {1}'],
   'ml.dollar': ['Строка {0}: присваивание без «$» в начале: {1}', 'Line {0}: an assignment without "$" at the start: {1}'],
+  'ml.interp': ['Строка {0}: в тексте стоит «[{2}]», а имени «{2}» в проекте нет. Ren\'Py попытается подставить значение и остановит игру ошибкой NameError. Если это ремарка или просто скобка, пишите «[[». Если имя задано вне проекта, добавьте его в «Переменные»: {1}', 'Line {0}: the text has “[{2}]”, but there is no name “{2}” in the project. Ren\'Py will try to substitute its value and stop the game with a NameError. If it is a stage note or just a bracket, write “[[”. If the name is defined outside the project, add it to Variables: {1}'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
   'ml.fix': ['Исправить в главе', 'Fix in this chapter'],
 });
@@ -40,6 +41,37 @@ const ML_RE_UNI_INDENT = new RegExp('^ *[\\t' + ML_UNI_SP + ']');
 const ML_RE_CURLY = /[“”„«»‘]/;
 
 const mlTrim = (s, n) => { s = String(s || '').trim().replace(/\s+/g, ' '); return s.length > (n || 70) ? s.slice(0, (n || 70) - 1) + '…' : s; };
+
+/** Имена, которые в подстановке «[...]» всегда есть: встроенные Python и объекты Ren'Py. */
+const ML_INTERP_OK = new Set(['persistent', 'store', 'renpy', 'config', 'gui', 'preferences', '_preferences', '_history', '_', 'len', 'str', 'int', 'float', 'round', 'min', 'max', 'abs', 'sum', 'sorted', 'bool', 'list', 'dict', 'tuple', 'set', 'range', 'True', 'False', 'None', 'narrator', 'adv', 'nvl']);
+const ML_RE_NAME = /^\s*([\p{L}_][\p{L}\p{N}_]*)/u;
+/** Разбор подстановок «[имя]» в тексте реплики: [{ name, from, to }]. «[[» — сама скобка, не подстановка. Незакрытую «[» ловит другая проверка. */
+function mlInterps(text) {
+  const s = String(text), out = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '[') continue;
+    if (s[i + 1] === '[') { i++; continue; }
+    let d = 1, j = i + 1;
+    while (j < s.length && d) { if (s[j] === '[') d++; else if (s[j] === ']') d--; j++; }
+    if (d) break;
+    const m = ML_RE_NAME.exec(s.slice(i + 1, j - 1));
+    if (m) out.push({ name: m[1], from: i, to: j });
+    i = j - 1;
+  }
+  return out;
+}
+const mlUnknownName = (nm, known) => !known.has(nm) && !ML_INTERP_OK.has(nm);
+/** Исправление: подстановка с неизвестным именем становится обычной скобкой («[[»). Меняет только текст в кавычках. null, если менять нечего. */
+function mlFixInterp(line, known) {
+  const out = String(line).replace(/(["'])((?:\\.|(?!\1)[^\\])*)\1/g, (all, q, inner) => {
+    const bad = mlInterps(inner).filter(x => mlUnknownName(x.name, known));
+    if (!bad.length) return all;
+    let r = '', at = 0;
+    for (const x of bad) { r += inner.slice(at, x.from) + '['; at = x.from; }
+    return q + r + inner.slice(at) + q;
+  });
+  return out === line ? null : out;
+}
 
 /** Разбор строк: где строки в кавычках, что остаётся «кодом» вне их. Возвращает записи по строкам. */
 function mlScan(lines) {
@@ -158,7 +190,7 @@ function mlFixDollar(line) {
 }
 
 /** Главная функция: список находок по строкам скрипта. lines — строки без переводов строки. */
-function mlLint(lines) {
+function mlLint(lines, known) {
   const recs = mlScan(lines), out = [];
   const add = (r, code, level, extra) => out.push(Object.assign({ line: r.i + 1, code, level, text: lines[r.i] }, extra || {}));
   const stack = [];                                        // уровни отступов
@@ -207,6 +239,7 @@ function mlLint(lines) {
     else if (endsColon) opener = true;
     /* текст реплик */
     if (mlSayLike(code)) for (const s of r.strs) for (const x of mlText(s.text)) add(r, x.code, x.code === 'tagmis' || x.code === 'brace' ? 'error' : 'warn', { arg: x.arg });
+    if (known && mlSayLike(code)) for (const s of r.strs) for (const x of mlInterps(s.text)) if (mlUnknownName(x.name, known)) add(r, 'interp', 'warn', { arg: x.name, fix: l => mlFixInterp(l, known) });   // подстановка [имя] без такого имени: NameError в игре
     /* неизвестная команда */
     if (foreign < 0 && !r.strs.length && !r.find.length && first && !ML_KEYWORDS.has(first) && code[0] !== '$' && code[0] !== '@' && !opener && !b.open && ind >= 0) {
       const asg = mlFixDollar(raw);
@@ -225,6 +258,7 @@ function mlMessage(f) {
   const q = mlTrim(f.text);
   switch (f.code) {
     case 'tagmis': case 'tagopen': return t('ml.' + f.code, f.line, f.arg);
+    case 'interp': return t('ml.interp', f.line, q, f.arg);
     case 'colon': return t('ml.colon', f.line, f.extra, q);
     case 'nbsp': return t('ml.nbsp', f.line, JSON.stringify(q).slice(1, -1).replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), '␣'));
     case 'indent': case 'dedent': case 'noblock': case 'eq': case 'paren': case 'unknown': case 'dollar': case 'curly': case 'unclosed': case 'multiline': case 'bracket': case 'brace':
@@ -235,9 +269,9 @@ function mlMessage(f) {
 
 /** Кладёт находки мини-Lint в отчёт сборки. Однотипное по главе сворачивается: показываются первые шесть, остальные числом. */
 const ML_SHOW = 6;
-function mlReport(add, node, file, lines, lead) {
+function mlReport(add, node, file, lines, lead, known, only) {
   let found = [];
-  try { found = mlLint(lines); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
+  try { found = mlLint(lines, known); if (only) found = found.filter(x => x.code === only); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
   if (!found.length) return;
   const by = new Map();
   for (const x of found) { x.line += lead; if (!by.has(x.code)) by.set(x.code, []); by.get(x.code).push(x); }
@@ -257,3 +291,5 @@ function mlReport(add, node, file, lines, lead) {
     if (arr.length > ML_SHOW) add('info', t('ml.more', arr.length - ML_SHOW), ref);
   }
 }
+/** Подстановки «[имя]» с неизвестным именем: нужен список известных имён проекта, поэтому отдельный проход после его сбора. */
+function mlInterpReport(add, node, file, lines, lead, known) { mlReport(add, node, file, lines, lead, known, 'interp'); }

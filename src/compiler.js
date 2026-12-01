@@ -89,6 +89,7 @@ function compileProject(over, blobSet) {
   const taken = new Set(['start', 'quit', 'after_load', 'splashscreen', 'before_main_menu', 'main_menu', 'after_warp', 'hide_windows']);
   const declared = new Map();
   const scriptLines = new Map();
+  const leadOf = new Map();
   let FBG = null; const fbSeen = new Set();
   if (typeof fbGeom === 'function') { try { FBG = fbGeom(); } catch (e) { FBG = null; } }
   for (const n of order) for (const f of n.files) {
@@ -98,6 +99,7 @@ function compileProject(over, blobSet) {
     while (lines.length && !lines[0].trim()) { lines.shift(); lead++; }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
     scriptLines.set(f.id, lines);
+    leadOf.set(f.id, lead);
     if (lines.length && typeof mlReport === 'function') mlReport(add, n, f, lines, lead);      // мини-Lint: типичные ошибки скрипта
     if (lines.length && FBG) { try { fbReport(add, n, f, lines, lead, FBG, fbSeen); } catch (e) { /* проверка не должна ломать сборку */ } }      // длинные реплики (fitbox.js)
     lines.forEach(l => { const m = /^label\s+([A-Za-z_]\w*)/.exec(l); if (m) { if (declared.has(m[1])) add('warn', t('cmp.label.dup', m[1]), { node: n, file: f }); else declared.set(m[1], { node: n, file: f }); } });
@@ -216,6 +218,7 @@ function compileProject(over, blobSet) {
     if (m) known.add(m[1].split('.')[0]);
     if ((m = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/.exec(l))) known.add(m[1]);
   });
+  if (typeof mlInterpReport === 'function') for (const n of order) for (const f of n.files) { const ls = scriptLines.get(f.id); if (ls && ls.length) mlInterpReport(add, n, f, ls, leadOf.get(f.id) || 0, known); }      // «[имя]» в репликах: имя должно быть в проекте
 
   /* ---------- обработка скриптов ---------- */
   const tlOn = P.tl.langs.length > 0, tlIds = new Set();

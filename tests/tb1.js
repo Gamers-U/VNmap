@@ -33,9 +33,22 @@ async function second(ctxPage) {
 
   console.log('— вкладка B пишет, вкладка A устарела');
   let { b: B, errors: errB } = await second(A);
-  const evB = (f, a) => B.evaluate(f, a);
+  // запись из одной вкладки доходит до другой не мгновенно (передача через процесс браузера): ждём, пока вкладка A увидит то же, что лежит у B
+  const LSV = () => localStorage.getItem(LS_P);
+  const evB = async (f, a) => {
+    const r = await B.evaluate(f, a);
+    const s = await B.evaluate(LSV);
+    await A.waitForFunction(x => localStorage.getItem(LS_P) === x, s, { timeout: 8000, polling: 50 }).catch(() => {});
+    return r;
+  };
   // вкладка B открывается заново, как будто пользователь открыл проект в новой вкладке: она читает то, что лежит сейчас
-  const reopenB = async () => { await B.close(); const r = await second(A); B = r.b; errB.push(...r.errors); };
+  const reopenB = async () => {
+    const s = await A.evaluate(LSV);
+    await B.close();
+    const r = await second(A);
+    await r.b.waitForFunction(x => localStorage.getItem(LS_P) === x, s, { timeout: 8000, polling: 50 }).catch(() => {});
+    B = r.b; errB.push(...r.errors);
+  };
   const b0 = await evB(() => { P.nodes[0].title = 'Из вкладки B'; saveNow(); return { title: P.nodes[0].title, stored: localStorage.getItem(LS_P).includes('Из вкладки B') }; });
   ok(b0.stored, 'вкладка B записала свою версию', b0);
 
