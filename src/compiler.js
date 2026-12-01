@@ -47,6 +47,25 @@ const cmpGameColor = c => c.gameColor || THEMES.dark.colors[c.color] || '#ffffff
 const cmpCond = c => String(c || '').replace(/\s*\n\s*/g, ' ').trim();
 const cmpBalanced = c => { let d = 0, q = null; for (const ch of c) { if (q) { if (ch === q) q = null; } else if (ch === '"' || ch === "'") q = ch; else if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; if (d < 0) return false; } return d === 0 && !q; };
 
+/** Много одинаковых по виду замечаний (в игре с озвучкой каждой реплики — тысячи «звук не найден») делают отчёт нечитаемым:
+    когда их больше CMP_COLLAPSE_OVER, первые CMP_COLLAPSE_KEEP остаются (с кнопками), остальные заменяются одной строкой со счётом и несколькими именами. Ошибки не сворачиваются никогда; числа в итогах настоящие (1.7.63). */
+const CMP_COLLAPSE_OVER = 30, CMP_COLLAPSE_KEEP = 12;
+function cmpCollapseItems(items) {
+  const shape = it => it.level + '|' + it.msg.replace(/«[^»]*»|“[^”]*”/g, '«»').replace(/\d+/g, 'N');
+  const groups = new Map();
+  items.forEach((it, i) => { if (it.level === 'error') return; const k = shape(it); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
+  const hide = new Map();            // индекс первого скрытого → строка-замена; остальные скрытые: null
+  for (const idx of groups.values()) {
+    if (idx.length <= CMP_COLLAPSE_OVER) continue;
+    const hidden = idx.slice(CMP_COLLAPSE_KEEP), names = hidden.slice(0, 5).map(i => (/[«“]([^»”]*)[»”]/.exec(items[i].msg) || [])[1]).filter(Boolean).map(n => '«' + n + '»');
+    hide.set(hidden[0], { level: items[idx[0]].level, msg: t('cmp.collapse', hidden.length, idx.length, names.join(', ') || '…'), nodeId: null, fileId: null, line: 0, fix: null, collapsed: hidden.length });
+    for (const i of hidden.slice(1)) hide.set(i, null);
+  }
+  if (!hide.size) return items;
+  const out = [];
+  items.forEach((it, i) => { if (!hide.has(i)) out.push(it); else if (hide.get(i)) out.push(hide.get(i)); });
+  return out;
+}
 function compileProject(over, blobSet) {
   const opt = Object.assign({}, DEFAULT_BUILD, P.build || {}, over || {});
   const R = { files: [], bin: [], items: [], stats: {}, order: [], opt };
@@ -123,7 +142,7 @@ function compileProject(over, blobSet) {
     leadOf.set(f.id, lead);
     if (lines.length && typeof mlReport === 'function') mlReport(add, n, f, lines, lead);      // мини-Lint: типичные ошибки скрипта
     if (lines.length && FBG) { try { fbReport(add, n, f, lines, lead, FBG, fbSeen); } catch (e) { /* проверка не должна ломать сборку */ } }      // длинные реплики (fitbox.js)
-    lines.forEach(l => { const m = /^label\s+([A-Za-z_]\w*)/.exec(l); if (m) { if (declared.has(m[1])) add('warn', t('cmp.label.dup', m[1]), { node: n, file: f }); else declared.set(m[1], { node: n, file: f }); } });
+    lines.forEach(l => { const m = RE_J_DECL.exec(l); if (m) { if (declared.has(m[1])) add('warn', t('cmp.label.dup', m[1]), { node: n, file: f }); else declared.set(m[1], { node: n, file: f }); } });
   }
   if (FBG && typeof fbFlush === 'function') fbFlush(add, FBG);
   for (const l of declared.keys()) taken.add(l);
@@ -773,6 +792,8 @@ function compileProject(over, blobSet) {
 
   function finish() {
     const sev = { error: 0, warn: 1, info: 2 };
+    const nErr = R.items.filter(i => i.level === 'error').length, nWarn = R.items.filter(i => i.level === 'warn').length;      // настоящие числа до сворачивания
+    R.items = cmpCollapseItems(R.items);
     R.items.sort((a, b) => sev[a.level] - sev[b.level]);
     let bytes = 0;
     R.files.forEach(f => bytes += new TextEncoder().encode(f.text).length);
@@ -780,7 +801,7 @@ function compileProject(over, blobSet) {
     const menus = [...spine.values()].filter(b => b.includes('menu:')).length;
     R.stats = {
       blocks: order.length, files: [...info.values()].reduce((x, I) => x + I.files.length, 0), empty: emptyFiles.length, words, menus, endings: endingNodes.length,
-      assetFiles: R.bin.length, images: imgDefs.size, bytes, errors: R.items.filter(i => i.level === 'error').length, warns: R.items.filter(i => i.level === 'warn').length
+      assetFiles: R.bin.length, images: imgDefs.size, bytes, errors: nErr, warns: nWarn
     };
     R.start = start ? start.id : null;
     try {      // для встроенного плеера: какая метка какому блоку принадлежит и правила концовок

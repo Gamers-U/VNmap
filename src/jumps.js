@@ -10,6 +10,8 @@ const RE_J_ELSE = /^else\s*:\s*(?:#.*)?$/;
 const RE_J_MENU = /^menu(?:\s+\w+)?\s*:\s*(?:#.*)?$/;
 const RE_J_CHOICE = /^("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')(?:\s+if\s+(.*?))?\s*:\s*(?:#.*)?$/;
 const RE_J_LABEL = /^label\s+([A-Za-z_]\w*)/;
+/** Метка в любом месте текста главы: «label имя:» с отступом (метка внутри блока) и «menu имя:» (меню с именем тоже метка, на неё можно сделать jump) — 1.7.63. */
+const RE_J_DECL = /^\s*(?:label|menu)\s+([A-Za-z_]\w*)(?=\s*[(:]|\s*$|\s+hide\b)/;
 const jKey = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
 
 let JUMP_CACHE = null;
@@ -22,7 +24,7 @@ function jumpTargetMap() {
     put('blk_' + cmpIdent(slug(n.title), 'scene'), n, null);
     for (const f of n.files) {
       put(fileLabel(f), n, f); put(cmpIdent(fileLabel(f), 'chapter'), n, f); put(f.title, n, f);
-      for (const l of String(f.script || '').split('\n')) { const m = RE_J_LABEL.exec(l); if (m) put(m[1], n, f); }
+      for (const l of String(f.script || '').split('\n')) { const m = RE_J_DECL.exec(l); if (m) put(m[1], n, f); }
     }
   }
   for (const n of P.nodes) if (n.type !== 'note') put(n.title, n, null);        // названия блоков — в последнюю очередь, чтобы не затирать метки

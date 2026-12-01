@@ -650,6 +650,7 @@ const D = {
   'cmp.aidraft': ['В блоке «{0}», глава «{1}», остался черновик ИИ с пометкой «ИИ-черновик»: перечитайте текст, поправьте и удалите строку с пометкой.', 'In block “{0}”, chapter “{1}”, an AI draft with the “ИИ-черновик” mark is left: reread the text, fix it and delete the line with the mark.'],
   'cmp.unreach': ['Блок «{0}» недостижим от старта: к нему не ведёт ни одна стрелка.', 'Block “{0}” is unreachable from the start: no arrow leads to it.'],
   'cmp.unreach.code': ['Блоков, к которым ведут только переходы в тексте глав (jump, call), без стрелок на карте: {0}. В игре они достижимы; связи видно в слое «Стрелки по коду».', 'Blocks reached only by jump or call in chapter text, with no arrow on the map: {0}. They are reachable in the game; the links show in the “Arrows from code” layer.'],
+  'cmp.collapse': ['…и ещё {0} таких же замечаний (всего {1}); дальше по списку: {2}. Первые показаны выше, остальные скрыты, чтобы отчёт читался: исправьте общую причину (например, положите файлы в game/) и проверьте заново.', '…and {0} more of the same kind (in total {1}); next in the list: {2}. The first ones are shown above, the rest are hidden so the report stays readable: fix the common cause (for example, put the files into game/) and check again.'],
   'cmp.unreach.tag': ['недостижим', 'unreachable'],
   'cmp.label.dup': ['Метка «{0}» объявлена в нескольких файлах', 'Label “{0}” is declared in several files'],
   'cmp.label.bad': ['Метка «{0}» недопустима для Ren\'Py, использована «{1}»', 'Label “{0}” is invalid for Ren\'Py, “{1}” is used'],

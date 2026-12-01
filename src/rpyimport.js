@@ -47,6 +47,10 @@ Object.assign(D, {
   'ri.r.dyn': ['В скриптах есть jump/call expression: куда они ведут, программа не знает, поэтому переходы остались в текстах, стрелок из них не сделано.', 'The scripts have jump/call expression: the app cannot know where they lead, so jumps stayed in the texts and no arrows were made from them.'],
   'ri.r.unk': ['Метка «{0}»: переход на «{1}», такой метки нет среди импортируемых и в проекте. Остался в тексте.', 'Label “{0}”: jump to “{1}”, no such label among the imported ones or in the project. It stayed in the text.'],
   'ri.r.left': ['Код вне меток (init python, screen, style и т. п.) перенесён в «Инструменты → Свой код»: {0}. Сборка запишет его в игру как есть.', 'Code outside labels (init python, screens, styles and so on) was moved into “Tools → Custom code”: {0}. The build writes it into the game as it is.'],
+  'ri.r.codesplit': ['Файл кода «{0}.rpy» длиннее предела «Своего кода» ({1} знаков): разрезан на {2} частей по границам команд, в игре они работают вместе.', 'The code file “{0}.rpy” is longer than the limit of “Custom code” ({1} characters): it was cut into {2} parts at statement borders; in the game they work together.'],
+  'ri.r.codepack': ['Файлов с кодом вне меток больше, чем помещается в «Свой код» (не больше {0}): {1} из них объединены в {2}. Перед каждой частью стоит комментарий с именем исходного файла; определения и порядок команд сохранены.', 'There are more code files outside labels than “Custom code” holds (at most {0}): {1} of them were joined into {2}. Each part starts with a comment with the source file name; definitions and the order of statements are kept.'],
+  'ri.r.codelost': ['В «Свой код» не поместилось и не перенесено файлов: {0} ({1}). Их определения в проекте не появятся. Освободите место в «Своём коде» (там не больше {2} файлов) и повторите импорт.', 'Did not fit into “Custom code” and was not imported: {0} files ({1}). Their definitions will not appear in the project. Free some room in “Custom code” (at most {2} files) and import again.'],
+  'ri.r.codebig': ['Одна команда в файле «{0}.rpy» длиннее предела ({1} знаков): её конец будет обрезан. Разделите её вручную.', 'One statement in “{0}.rpy” is longer than the limit ({1} characters): its end will be cut off. Split it by hand.'],
   'ri.r.char': ['Персонаж «{0}» уже есть в проекте: пропущен.', 'The character “{0}” already exists in the project: skipped.'],
   'ri.r.charx': ['Персонаж {0}: доп. параметры Character (кроме имени и цвета) не перенесены.', 'Character {0}: extra Character parameters (other than name and color) were not imported.'],
   'ri.r.var': ['Переменная «{0}» уже есть в проекте: пропущена.', 'The variable “{0}” already exists in the project: skipped.'],
@@ -229,6 +233,61 @@ function rpiRefs(lines, from, to) {
   return out;
 }
 
+/** Разрезает длинный файл кода на части не длиннее maxLen по границам команд: строка в нулевой колонке, не внутри тройных кавычек,
+    не продолжение (else, elif, except, finally, закрывающая скобка). big = true, если одна команда сама длиннее предела (1.7.63). */
+function rpiSplitCode(text, maxLen) {
+  if (text.length <= maxLen) return { parts: [text], big: false };
+  const lines = text.split('\n'), tri = rpyTriMask(lines), starts = [0];
+  for (let i = 1; i < lines.length; i++) { const l = lines[i]; if (tri[i] || !l.trim() || /^[\s)\]}]/.test(l) || /^(?:else|elif|except|finally)\b/.test(l)) continue; starts.push(i); }
+  starts.push(lines.length);
+  const parts = []; let cur = [], len = 0, big = false;
+  for (let k = 0; k + 1 < starts.length; k++) {
+    const seg = lines.slice(starts[k], starts[k + 1]).join('\n'), add = seg.length + 1;
+    if (add > maxLen) big = true;
+    if (cur.length && len + add > maxLen) { parts.push(cur.join('\n')); cur = []; len = 0; }
+    cur.push(seg); len += add;
+  }
+  if (cur.length) parts.push(cur.join('\n'));
+  return { parts: parts.map(p => p.replace(/\s+$/, '') + '\n'), big };
+}
+/** Укладывает файлы кода вне меток в «Свой код» (не больше room файлов по maxLen знаков), ничего не теряя (1.7.63).
+    Сначала слишком длинные файлы режутся на части. Если частей больше, чем места, склеиваются в общие файлы сперва файлы переводов («translate»),
+    затем остальные с конца; файлы с «init offset» остаются отдельными. Перед каждой склеенной частью стоит комментарий с именем исходного файла.
+    Чистая функция: files [{src, name, text}] → { files, split:[{name,n}], big:[имя], packed, bundles, lost:[имя] }. */
+function rpiPackCode(files, room, maxLen) {
+  const res = { files: [], split: [], big: [], packed: 0, bundles: 0, lost: [] };
+  const parts = [];
+  for (const f of files) {
+    const sp = rpiSplitCode(f.text, maxLen);
+    if (sp.big) res.big.push(f.name);
+    if (sp.parts.length > 1) res.split.push({ name: f.name, n: sp.parts.length });
+    sp.parts.forEach((p, k) => parts.push({ src: f.src, name: k ? f.name + '_' + (k + 1) : f.name, text: p, tl: /^translate\s+\w+\s/m.test(p), keep: /^init\s+offset\b/m.test(p) }));
+  }
+  if (parts.length <= room) { res.files = parts.map(({ src, name, text }) => ({ src, name, text })); return res; }
+  const bundle = set => {
+    const out = []; let cur = null;
+    for (const i of [...set].sort((a, b) => a - b)) {
+      const piece = '# ===== ' + parts[i].name + '.rpy =====\n' + parts[i].text;
+      if (!cur || cur.len + piece.length + 1 > maxLen) { cur = { ids: [], texts: [], len: 0 }; out.push(cur); }
+      cur.ids.push(i); cur.texts.push(piece); cur.len += piece.length + 1;
+    }
+    return out;
+  };
+  const all = [...parts.keys()], movable = all.filter(i => !parts[i].keep);
+  const cand = [...movable.filter(i => parts[i].tl), ...movable.filter(i => !parts[i].tl).reverse()];
+  let merged = new Set();
+  const fits = set => parts.length - set.size + bundle(set).length <= room;
+  for (const i of cand) { if (fits(merged)) break; merged.add(i); }
+  if (!fits(merged)) merged = new Set(all);
+  let bundles = bundle(merged);
+  const slots = room - (parts.length - merged.size);
+  if (bundles.length > slots) { for (const b of bundles.slice(Math.max(0, slots))) b.ids.forEach(i => res.lost.push(parts[i].name)); bundles = bundles.slice(0, Math.max(0, slots)); }
+  const used = new Set(); bundles.forEach(b => b.ids.forEach(i => used.add(i)));
+  res.files = all.filter(i => !merged.has(i)).map(i => ({ src: parts[i].src, name: parts[i].name, text: parts[i].text }));
+  bundles.forEach((b, k) => res.files.push({ src: b.ids.slice(0, 3).map(i => parts[i].name + '.rpy').join(', ') + (b.ids.length > 3 ? ' …' : ''), name: 'import_rest' + (k ? '_' + (k + 1) : ''), text: b.texts.join('\n\n') + '\n' }));
+  res.packed = used.size; res.bundles = bundles.length;
+  return res;
+}
 /**
  * Разбор исходников в план. sources: [{ name, text }]; opt: { arrows (по умолчанию true) }.
  * Ничего не меняет в проекте, только читает его (чтобы не дублировать метки, персонажей, переменные).
@@ -428,7 +487,13 @@ function rpiBuild(sources, opt) {
     plan.code.push({ src, name: ccSlug(String(src).replace(/^.*[\\/]/, '')), text: txt.replace(/\s+$/, '') + '\n' });
   }
   plan.code = plan.code.filter(cf => { const dup = (P.code || []).some(c => c.name.toLowerCase() === cf.name.toLowerCase() && ccNorm(c.text).trim() === ccNorm(cf.text).trim()); if (dup) rep('info', t('cu.imp.same', cf.name + '.rpy')); return !dup; });
-  if (plan.code.length) rep('info', t('ri.r.left', plan.code.map(x => x.name + '.rpy').join(', ')));
+  { const pk = rpiPackCode(plan.code, Math.max(0, CC_MAX_FILES - (P.code || []).length), CC_MAX_LEN);
+    plan.code = pk.files;
+    for (const sp of pk.split) rep('info', t('ri.r.codesplit', sp.name, CC_MAX_LEN, sp.n));
+    if (pk.packed) rep('info', t('ri.r.codepack', CC_MAX_FILES, pk.packed, pk.bundles));
+    if (pk.lost.length) rep('warn', t('ri.r.codelost', pk.lost.length, pk.lost.slice(0, 5).map(x => x + '.rpy').join(', ') + (pk.lost.length > 5 ? ' …' : ''), CC_MAX_FILES));
+    for (const nm of pk.big) rep('warn', t('ri.r.codebig', nm, CC_MAX_LEN)); }
+  if (plan.code.length) rep('info', t('ri.r.left', plan.code.slice(0, 8).map(x => x.name + '.rpy').join(', ') + (plan.code.length > 8 ? ' … (+' + (plan.code.length - 8) + ')' : '')));
   plan.counts = { blocks: plan.nodes.length, arrows: plan.nodes.reduce((s, n) => s + n.edges.length, 0), chars: plan.chars.length, vars: plan.vars.length, assets: plan.assets.length, fx: plan.fx.length, code: plan.code.length };
   return plan;
 }

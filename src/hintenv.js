@@ -24,7 +24,7 @@ function chEnvMake(o) {
       for (const n of P.nodes) {
         if (n.type === 'note') continue;
         put('blk_' + cmpIdent(slug(n.title), 'scene'), n.title);
-        for (const f of n.files) { put(fileLabel(f), f.title || n.title); for (const l of String(f.script || '').split('\n')) { const m = RE_J_LABEL.exec(l); if (m) put(m[1], f.title || n.title); } }
+        for (const f of n.files) { put(fileLabel(f), f.title || n.title); for (const l of String(f.script || '').split('\n')) { const m = RE_J_DECL.exec(l); if (m) put(m[1], f.title || n.title); } }
       }
       return [...out].map(([name, x]) => ({ name, detail: x.d, code: x.code }));
     }),
