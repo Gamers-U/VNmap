@@ -42,7 +42,7 @@ function makeWav(file) {
     return {
       tool: !!TOOL_ITEMS.find(x => x.id === 'voicerec'), cmd: palCommands().some(c => c.title === t('vr.btn')), n: keys.length,
       en: keys.filter(bad), empty: keys.filter(k => !D[k][0] || !D[k][1]),
-      lesson: !!lsn, spec: !!TW_SPEC.voicerec, steps: twBuild('voicerec').length, strip: UI_STRIP.some(g => g.id === 'text' && g.items.includes('voicerec')), lvl: Array.isArray(UI_LVL.voicerec), kw: !!PAL_INTENT.voicerec,
+      lesson: !!lsn, spec: !!TW_SPEC.voicerec, steps: twBuild('voicerec').length, strip: TOOL_ALIAS.voicerec === 'voicesheet' && UI_STRIP.some(g => g.id === 'text' && g.items.includes('voicesheet')), lvl: Array.isArray(UI_LVL.voicerec), kw: !!PAL_INTENT.voicerec,
       twMissing: [1, 2, 3, 4].filter(i => !D['tw.voicerec.' + i] || !D['tw.voicerec.' + i + '.p']).length, twTask: !!D['tw.voicerec.4.t'],
       lessonEn: lsn ? lsn.why[1] + lsn.tip[1] + lsn.how.map(x => x[1]).join('') : 'Я',
       help: HELP.ru.some(s => s.items.some(x => x.startsWith('Запись озвучки (1.7.35)'))) && HELP.en.some(s => s.items.some(x => x.startsWith('Voice recorder (1.7.35)'))),
@@ -53,7 +53,7 @@ function makeWav(file) {
   ok(wire.tool && wire.cmd && wire.fns, 'пункт в «Инструментах», команда в Ctrl+K, функции на месте', wire);
   ok(wire.n > 80, 'тексты окна на месте', wire.n);
   ok(!wire.en.length && !wire.empty.length, 'в английских текстах нет кириллицы, пустых переводов нет', [wire.en, wire.empty]);
-  ok(wire.lesson && wire.spec && wire.steps === 6 && wire.strip && wire.lvl && wire.kw, 'урок, практика (6 шагов), раздел «Тексты», режимы и слова поиска', wire);
+  ok(wire.lesson && wire.spec && wire.steps === 6 && wire.strip && wire.lvl && wire.kw, 'урок, практика (6 шагов), «Озвучка» в разделе «Тексты» (с 1.7.65 запись открывается из неё), режимы и слова поиска', wire);
   ok(wire.twMissing === 0 && wire.twTask && !/[А-Яа-яЁё]/.test(wire.lessonEn), 'тексты практики и урока на двух языках');
   ok(wire.help && !wire.helpEn, 'справка: абзац про запись на двух языках');
 

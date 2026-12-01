@@ -15,14 +15,14 @@ const { launch, ok, done } = require('./lib.js');
     statuses: VF_ST.map(s => !!D['vf.st.' + s]).every(Boolean), sensDefault: vfSens(),
   }));
   const wire2 = await ev(() => ({
-    lesson: !!TOUR_LESSONS.find(l => l.id === 'voicefresh'), spec: !!TW_SPEC.voicefresh, steps: twBuild('voicefresh').length, strip: UI_STRIP.some(g => g.items.includes('voicefresh')), lvl: Array.isArray(UI_LVL.voicefresh),
+    lesson: !!TOUR_LESSONS.find(l => l.id === 'voicefresh'), spec: !!TW_SPEC.voicefresh, steps: twBuild('voicefresh').length, strip: TOOL_ALIAS.voicefresh === 'voicesheet' && UI_STRIP.some(g => g.id === 'text' && g.items.includes('voicesheet')), lvl: Array.isArray(UI_LVL.voicefresh),
     kw: !!PAL_INTENT.voicefresh, twMissing: [1, 2, 3, 4].filter(i => !D['tw.voicefresh.' + i] || !D['tw.voicefresh.' + i + '.p']).length, twTask: !!D['tw.voicefresh.1.t'],
     en: Object.keys(D).filter(k => /^tw\.voicefresh\./.test(k)).filter(k => /[А-Яа-яЁё]/.test(D[k][1])),
     lessonEn: TOUR_LESSONS.find(l => l.id === 'voicefresh').why[1] + TOUR_LESSONS.find(l => l.id === 'voicefresh').tip[1] + TOUR_LESSONS.find(l => l.id === 'voicefresh').how.map(x => x[1]).join(''),
     help: HELP.ru.some(s => s.h === 'Инструменты для сюжета' && s.items.some(x => x.startsWith('Актуальность озвучки (1.7.32)'))) && HELP.en.some(s => s.h === 'Story tools' && s.items.some(x => x.startsWith('Voice-over freshness (1.7.32)'))),
     helpEn: HELP.en.filter(s => s.h === 'Story tools').flatMap(s => s.items).filter(x => x.startsWith('Voice-over freshness')).some(x => /[А-Яа-яЁё]/.test(x)),
   }));
-  ok(wire2.lesson, 'есть урок'); ok(wire2.spec && wire2.steps === 6, 'есть практика (6 шагов)', wire2.steps); ok(wire2.strip && wire2.lvl, 'в разделе «Тексты» и в режимах'); ok(wire2.kw, 'слова для поиска');
+  ok(wire2.lesson, 'есть урок'); ok(wire2.spec && wire2.steps === 6, 'есть практика (6 шагов)', wire2.steps); ok(wire2.strip && wire2.lvl, '«Озвучка» в разделе «Тексты» (с 1.7.65 актуальность открывается из неё) и в режимах'); ok(wire2.kw, 'слова для поиска');
   ok(wire2.twMissing === 0 && wire2.twTask, 'тексты практики на месте'); ok(!wire2.en.length && !/[А-Яа-яЁё]/.test(wire2.lessonEn) && !wire2.helpEn, 'в английских урокe, практике и справке нет кириллицы', wire2.en);
   ok(wire2.help, 'справка: абзац про актуальность озвучки на двух языках');
   ok(wire.tool, 'пункт в «Инструментах»'); ok(wire.cmd, 'команда в Ctrl+K'); ok(wire.statuses, 'названия всех восьми статусов есть');
