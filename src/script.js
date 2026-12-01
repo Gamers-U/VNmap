@@ -267,3 +267,29 @@ function menuSnippet(n) {
   }).join('\n');
 }
 function assetCodeName(a) { return a.kind === 'video' ? (a.path || 'videos/' + (slug(a.name) || 'video') + '.webm') : ['music', 'sfx', 'voice'].includes(a.kind) ? (a.path || a.name) : a.name; }
+
+/** Список аргументов вызова на верхнем уровне: «name, kind=nvl, what_prefix="a, b"» → ['name', 'kind=nvl', 'what_prefix="a, b"'].
+    Строки и скобки не режутся; если скобка или кавычка не закрыта, у массива стоит признак `bad` (1.7.69). */
+function pySplitArgs(s) {
+  s = String(s == null ? '' : s);
+  const out = []; let cur = '', d = 0, q = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { cur += ch; if (ch === '\\' && i + 1 < s.length) cur += s[++i]; else if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === '\'') { q = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') d++; else if (ch === ')' || ch === ']' || ch === '}') d--;
+    if (ch === ',' && d === 0) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  const res = out.map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  if (q || d !== 0) res.bad = true;
+  return res;
+}
+/** Цвет из строкового литерала Ren'Py («"#c8ffc8"», «'fff'», «"#FFF"») → «#rrggbb»; иначе пусто. */
+function pyHexColor(expr) {
+  const m = /^(["'])#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\1$/.exec(String(expr || '').trim());
+  if (!m) return '';
+  let h = m[2].toLowerCase(); if (h.length === 3) h = h.replace(/./g, x => x + x);
+  return '#' + h;
+}

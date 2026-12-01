@@ -47,6 +47,34 @@ const cmpEdgeCode = code => String(code || '').split('\n').map(l => l.trim()).fi
 /** Как персонаж называется и каким цветом подписан в самой игре (по умолчанию — как в реестре и на карте). */
 const cmpGameName = c => (c.gameName || '').trim() || c.name || c.tag;
 const cmpGameColor = c => c.gameColor || THEMES.dark.colors[c.color] || '#ffffff';
+/** Доп. параметры Character из реестра (1.7.69): { parts: ['kind=nvl', …], keys: Set(['kind', …]), bad: 'почему нельзя' }. Всё, что не «имя=значение» или не закрыто, в игру не идёт. */
+function cmpCharExtra(c) {
+  const src = String((c && c.extra) || '').trim(), r = { parts: [], keys: new Set(), bad: '' };
+  if (!src) return r;
+  const parts = pySplitArgs(src);
+  if (parts.bad) { r.bad = 'brackets'; return r; }
+  for (const a of parts) {
+    const m = /^([A-Za-z_]\w*)\s*=(?!=)\s*(\S[\s\S]*)$/.exec(a);
+    /* «имя=значение»; два «имя=значение» без запятой между ними («what_prefix="a" what_suffix="b"») Python не примет */
+    const stray = m && !/\blambda\b/.test(m[2]) && /\s[A-Za-z_]\w*\s*=(?!=)/.test(m[2].replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/[(\[{][^()\[\]{}]*[)\]}]/g, '()').replace(/[(\[{][^()\[\]{}]*[)\]}]/g, '()'));
+    if (!m || stray) { r.bad = 'pair'; r.parts = []; r.keys = new Set(); return r; }
+    r.keys.add(m[1]); r.parts.push(a);
+  }
+  return r;
+}
+/** Теги героев, у которых текст идёт в NVL-страницу (kind=nvl, в том числе через другого героя), по реестру и по «Своему коду»: окно диалога для них другое (1.7.69). */
+function cmpNvlTags() {
+  const kinds = new Map();            // тег → выражение kind
+  for (const c of P.characters || []) { const m = /(?:^|,)\s*kind\s*=\s*([A-Za-z_][\w.]*)\s*(?:,|$)/.exec(c.extra || ''); if (m) kinds.set(c.tag, m[1]); }
+  for (const f of P.code || []) {
+    if (f.on === false) continue;
+    const re = /^\s*(?:define|default)\s+(?:-?\d+\s+)?([A-Za-z_]\w*)\s*=\s*Character\s*\(([^\n]*)\)/gm; let m;
+    while ((m = re.exec(f.text || ''))) { const k = /(?:^|[,(\s])kind\s*=\s*([A-Za-z_][\w.]*)/.exec(m[2]); if (k) kinds.set(m[1], k[1]); }
+  }
+  const nvl = new Set();
+  for (let pass = 0; pass < 6; pass++) { let grew = false; for (const [tag, k] of kinds) if (!nvl.has(tag) && (k === 'nvl' || nvl.has(k))) { nvl.add(tag); grew = true; } if (!grew) break; }
+  return nvl;
+}
 const cmpCond = c => String(c || '').replace(/\s*\n\s*/g, ' ').trim();
 const cmpBalanced = c => { let d = 0, q = null; for (const ch of c) { if (q) { if (ch === q) q = null; } else if (ch === '"' || ch === "'") q = ch; else if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; if (d < 0) return false; } return d === 0 && !q; };
 
@@ -561,7 +589,13 @@ function compileProject(over, blobSet) {
   if (!chars.length) C.push('# ' + t('cmp.chars.none'));
   for (const c of chars) {
     const fp = c.font ? fontPathFor(c.font, c.font) : '';
-    C.push(`define ${c.tag} = Character(_(${pyStr(cmpGameName(c))}), color=${pyStr(cmpGameColor(c))}${c.textColor ? ', what_color=' + pyStr(c.textColor) : ''}${fp ? ', what_font=' + pyStr(fp) : ''})`);
+    const ex = cmpCharExtra(c);
+    const own = [];
+    if (!ex.keys.has('color')) own.push('color=' + pyStr(cmpGameColor(c)));
+    if (c.textColor && !ex.keys.has('what_color')) own.push('what_color=' + pyStr(c.textColor));
+    if (fp && !ex.keys.has('what_font')) own.push('what_font=' + pyStr(fp));
+    C.push(`define ${c.tag} = Character(${['_(' + pyStr(cmpGameName(c)) + ')'].concat(own, ex.parts).join(', ')})`);
+    if (ex.bad) add('warn', t(ex.bad === 'pair' ? 'cmp.char.xpair' : 'cmp.char.xbr', c.tag, c.extra));
   }
   R.files.push({ path: 'game/characters.rpy', text: C.join('\n') + '\n' });
 

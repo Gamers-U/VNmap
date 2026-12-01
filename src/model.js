@@ -281,6 +281,7 @@ function normalize(p) {
     c.id = c.id || uid('c'); c.actor = typeof c.actor === 'string' && seenM.has(c.actor) ? c.actor : ''; c.name = c.name || ''; c.tag = c.tag || ''; c.color = COLOR_NAMES.includes(c.color) ? c.color : 'gray';
     c.aliases = c.aliases || ''; c.always = !!c.always; c.notes = c.notes || '';
     c.font = typeof c.font === 'string' ? c.font : ''; c.gameName = typeof c.gameName === 'string' ? c.gameName : ''; c.gameColor = HEX6.test(c.gameColor || '') ? c.gameColor.toLowerCase() : ''; c.textColor = HEX6.test(c.textColor || '') ? c.textColor.toLowerCase() : '';
+    c.extra = typeof c.extra === 'string' ? c.extra.replace(/\s+/g, ' ').trim().slice(0, 1500) : '';            // доп. параметры Character (kind=nvl, image=…), попадают в сборку как есть (1.7.69)
   }
   for (const a of p.assets) {
     a.id = a.id || uid('a'); a.kind = STORED_KINDS.includes(a.kind) ? a.kind : 'bg'; a.name = a.name || ''; a.path = a.path || '';

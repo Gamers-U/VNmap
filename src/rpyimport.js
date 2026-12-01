@@ -52,7 +52,8 @@ Object.assign(D, {
   'ri.r.codelost': ['В «Свой код» не поместилось и не перенесено файлов: {0} ({1}). Их определения в проекте не появятся. Освободите место в «Своём коде» (там не больше {2} файлов) и повторите импорт.', 'Did not fit into “Custom code” and was not imported: {0} files ({1}). Their definitions will not appear in the project. Free some room in “Custom code” (at most {2} files) and import again.'],
   'ri.r.codebig': ['Одна команда в файле «{0}.rpy» длиннее предела ({1} знаков): её конец будет обрезан. Разделите её вручную.', 'One statement in “{0}.rpy” is longer than the limit ({1} characters): its end will be cut off. Split it by hand.'],
   'ri.r.char': ['Персонаж «{0}» уже есть в проекте: пропущен.', 'The character “{0}” already exists in the project: skipped.'],
-  'ri.r.charx': ['Персонаж {0}: доп. параметры Character (кроме имени и цвета) не перенесены.', 'Character {0}: extra Character parameters (other than name and color) were not imported.'],
+  'ri.r.fxover': ['Игра переопределяет встроенные переходы ({0}: {1}): их определения оставлены в «Инструменты → Свой код», чтобы длительность и вид не потерялись.', 'The game redefines built-in transitions ({0}: {1}): their definitions were left in “Tools → Custom code” so the timing and look are not lost.'],
+  'ri.r.charx': ['Дополнительные параметры Character (kind=nvl, image=, what_prefix= и другие) сохранены в поле «Доп. параметры» у персонажей: {0} ({1}). Сборка запишет их в игру как есть.', 'Extra Character parameters (kind=nvl, image=, what_prefix= and others) were kept in the “Extra parameters” field of characters: {0} ({1}). The build writes them into the game as they are.'],
   'ri.r.var': ['Переменная «{0}» уже есть в проекте: пропущена.', 'The variable “{0}” already exists in the project: skipped.'],
   'ri.r.endings': ['Блоки без выхода, на которые есть переходы и которые кончаются return, помечены как концовки: проверьте и поправьте типы на карте.', 'Blocks without exits that end with return and are jumped to were marked as endings: check and fix the types on the map.'],
   'ri.start.title': ['Начало', 'Start'],
@@ -322,7 +323,7 @@ function rpiBuild(sources, opt) {
   }
   const live = labels.filter(L => !L.skip);
   /* 2. код вне меток: персонажи, переменные, картинки, эффекты, остальное — в заметку */
-  const haveTag = new Set(P.characters.map(c => c.tag)), haveVar = new Set(P.vars.map(v => v.name));
+  const haveTag = new Set(P.characters.map(c => c.tag)), haveVar = new Set(P.vars.map(v => v.name)), extraTags = [], fxOver = [];
   const haveAsset = new Set(P.assets.map(a => a.kind + '|' + a.name.toLowerCase()));
   const left = [], leftBy = new Map();          // остаток кода вне меток: всё вместе (для ссылок) и по исходным файлам (для «Своего кода»)
   const pushLeft = (src, text) => { left.push(text); if (!leftBy.has(src)) leftBy.set(src, []); leftBy.get(src).push(text); };
@@ -336,14 +337,28 @@ function rpiBuild(sources, opt) {
       const nm = first ? (first[1] === 'None' ? '' : rpiStr(first[1])) : null;
       if (nm === null || nm === '' ) { pushLeft(src, c.lead.concat(c.lines).join('\n')); continue; }
       if (haveTag.has(tag)) { rep('info', t('ri.r.char', tag)); continue; }
-      const col = /\bcolor\s*=\s*(["'])(#[0-9a-fA-F]{6})\1/.exec(args), wc = /\bwhat_color\s*=\s*(["'])(#[0-9a-fA-F]{6})\1/.exec(args);
-      plan.chars.push({ tag, name: nm, color: col ? col[2].toLowerCase() : '', textColor: wc ? wc[2].toLowerCase() : '' });
+      /* аргументы после имени: цвета-строки переносятся в поля «цвет в игре» и «цвет текста», всё остальное (kind=nvl, image=…, what_prefix=…, callback=…) идёт в «Доп. параметры» как есть (1.7.69) */
+      const ca = pySplitArgs(args.slice(first ? first[0].length : 0).replace(/^\s*,/, ''));
+      let col = '', wc = ''; const keep = [];
+      ca.forEach((a, i) => {
+        const km = /^([A-Za-z_]\w*)\s*=(?!=)\s*([\s\S]+)$/.exec(a);
+        if (!km) { if (i === 0) keep.push('kind=' + a); else keep.push(a); return; }          // второй позиционный аргумент Character — kind
+        const hx = pyHexColor(km[2]);
+        if (km[1] === 'color' && hx && !col) col = hx; else if (km[1] === 'what_color' && hx && !wc) wc = hx; else keep.push(km[1] + '=' + km[2].trim());
+      });
+      const extra = keep.join(', ');
+      if (ca.bad || extra.length > 1500) { pushLeft(src, c.lead.concat(c.lines).join('\n')); continue; }          // разобрать не вышло: определение остаётся кодом как есть
+      plan.chars.push({ tag, name: nm, color: col, textColor: wc, extra });
       haveTag.add(tag);
-      if (/\b(?!color\b|what_color\b)\w+\s*=/.test(args.slice(first ? first[0].length : 0))) rep('info', t('ri.r.charx', tag));
+      if (extra) extraTags.push(tag);
       continue;
     }
     if ((m = /^define\s+(?:-?\d+\s+)?([A-Za-z_]\w*)\s*=\s*(.+?)\s*$/.exec(head)) && RPI_FX.test(m[2]) && rpiDepth(m[2]) === 0 && c.lines.length === c.headLines.length) {
-      if (!P.assets.some(a => (a.kind === 'fx' || a.kind === 'tf') && a.name === m[1]) && !plan.fx.some(x => x.name === m[1])) plan.fx.push({ kind: 'fx', name: m[1], code: m[2].trim() });
+      const had = P.assets.find(a => (a.kind === 'fx' || a.kind === 'tf') && a.name === m[1]);
+      if (had && !had.code && had.kind === 'fx' && typeof fxBuiltin === 'function' && fxBuiltin('fx', m[1])) {          // игра переопределяет встроенный переход (define dissolve = Dissolve(0.25)): в «Свой код», иначе длительность потеряется (1.7.69)
+        pushLeft(src, c.lead.concat(c.lines).join('\n')); fxOver.push(m[1]); continue;
+      }
+      if (!had && !plan.fx.some(x => x.name === m[1])) plan.fx.push({ kind: 'fx', name: m[1], code: m[2].trim() });
       continue;
     }
     if ((m = /^transform\s+([A-Za-z_]\w*)\s*:\s*$/.exec(head)) && c.lines.length > 1) {
@@ -494,6 +509,8 @@ function rpiBuild(sources, opt) {
     if (pk.lost.length) rep('warn', t('ri.r.codelost', pk.lost.length, pk.lost.slice(0, 5).map(x => x + '.rpy').join(', ') + (pk.lost.length > 5 ? ' …' : ''), CC_MAX_FILES));
     for (const nm of pk.big) rep('warn', t('ri.r.codebig', nm, CC_MAX_LEN)); }
   if (plan.code.length) rep('info', t('ri.r.left', plan.code.slice(0, 8).map(x => x.name + '.rpy').join(', ') + (plan.code.length > 8 ? ' … (+' + (plan.code.length - 8) + ')' : '')));
+  if (fxOver.length) rep('info', t('ri.r.fxover', fxOver.length, fxOver.slice(0, 6).join(', ') + (fxOver.length > 6 ? ' … (+' + (fxOver.length - 6) + ')' : '')));
+  if (extraTags.length) rep('info', t('ri.r.charx', extraTags.length, extraTags.slice(0, 6).join(', ') + (extraTags.length > 6 ? ' … (+' + (extraTags.length - 6) + ')' : '')));
   plan.counts = { blocks: plan.nodes.length, arrows: plan.nodes.reduce((s, n) => s + n.edges.length, 0), chars: plan.chars.length, vars: plan.vars.length, assets: plan.assets.length, fx: plan.fx.length, code: plan.code.length };
   return plan;
 }
@@ -507,6 +524,7 @@ function rpiApply(plan, opt) {
     const ch = { id: uid('c'), name: c.name, tag: c.tag, color: COLOR_NAMES[(P.characters.length * 3 + 1) % 10], aliases: '', always: false, notes: '' };
     if (c.color) ch.gameColor = c.color;
     if (c.textColor) ch.textColor = c.textColor;
+    if (c.extra) ch.extra = c.extra;
     P.characters.push(ch);
   }
   for (const v of plan.vars) P.vars.push({ id: uid('v'), name: v.name, value: v.value, notes: '', type: v.type, values: [] });

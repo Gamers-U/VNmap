@@ -1615,6 +1615,7 @@ body.win-moving{user-select:none;cursor:grabbing}body.win-moving iframe{pointer-
 @media (max-width:760px){.ar-rh{grid-template-columns:1fr auto}.ar-ra{grid-column:1 / -1}.ar-rtime{text-align:left}}
 /* ---- проверка случайных событий (1.7.34) ---- */
 .modal.rnt-m{width:min(960px,100%)}
+.modal.bs-m.rnt-m,.modal.bs-m.lg-m{height:auto;min-height:min(480px,100%)}          /* «Проверка случайных событий» и «Журнал прохождений»: по высоте содержимого, без пустой половины (1.7.69) */
 .rnt-top{gap:10px}
 .rnt-md{color:var(--text2);font-size:13px;line-height:1.45}
 .rnt-set{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
@@ -2063,7 +2064,7 @@ body.game-mode{background:var(--bg)}
 .modal.tw-m{width:min(820px,calc(100vw - 24px))}
 .tw-m .tw-inner{width:auto;height:auto;max-width:100%}          /* у вкладки класс прежнего окна (sp-m, rc-m, dg-m): его размер здесь не нужен, размер задаёт окно */
 .modal.tw-m.tw-wide{width:min(1180px,calc(100vw - 24px));height:min(800px,100%)}      /* таблица реплик и выжимка: широкие окна */
-.modal.tw-m.tw-bs{width:min(940px,calc(100vw - 24px));height:min(800px,100%)}        /* автопрогон и гайд по концовкам */
+.modal.tw-m.tw-bs{width:min(940px,calc(100vw - 24px));height:auto;min-height:min(560px,100%)}        /* автопрогон и гайд по концовкам: по высоте содержимого, но не ниже 560 px (1.7.69) */
 .modal.tw-m.tw-imp{width:min(1040px,96vw);height:min(860px,94vh)}               /* импорт сценария: размер прежнего окна импорта */
 .tw-bar{padding:2px 22px 0}
 .tw-bar .seg.tabs{margin:6px 0 2px}

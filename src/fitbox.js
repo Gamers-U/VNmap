@@ -34,7 +34,7 @@ function fbGeom() {
   try { fbCalib(); } catch (e) { return null; }
   const num = (k) => { const x = guiGet(k), d = GUI_KEYS.find(z => z.k === k).d; return typeof x === 'number' && isFinite(x) ? x : (isFinite(parseFloat(x)) ? parseFloat(x) : d); };
   const size = num('text_size'), boxH = num('textbox_height'), ypos = num('dialogue_ypos'), width = num('dialogue_width');
-  return { size, boxH, ypos, width, avail: boxH - ypos, font: guiGet('text_font') || '' };
+  return { size, boxH, ypos, width, avail: boxH - ypos, font: guiGet('text_font') || '', nvl: typeof cmpNvlTags === 'function' ? cmpNvlTags() : new Set() };
 }
 /** Шрифт для строки: { fam, scale, lh, missing }. ref — ссылка на шрифт реестра (пусто = обычный шрифт Ren'Py). */
 function fbFont(ref) {
@@ -79,6 +79,7 @@ function fbReport(add, node, file, lines, lead, G, seen) {
   const fontCache = new Map();
   for (const u of units) {
     if (u.sub !== 'line' && u.sub !== 'caption' && u.sub !== 'with') continue;
+    if (u.who && G.nvl && G.nvl.has(u.who)) continue;          // реплики героя с kind=nvl идут на страницу NVL, а не в окно диалога (1.7.69)
     const text = fbPlain(typeof rtUnescape === 'function' ? rtUnescape(u.body) : u.body);
     const ch = u.who ? P.characters.find(x => x.tag === u.who) : null;
     const ref = (ch && ch.font) || G.font || '';

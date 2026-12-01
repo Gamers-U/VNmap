@@ -124,6 +124,7 @@ function regChars(st, list, qq) {
           field(t('char.gcolor'), hexField(c, 'gameColor', THEMES.dark.colors[c.color] || '#ffffff', () => { commit(true); updPrev(); }), t('char.gcolor.hint')),
           field(t('char.tcolor'), hexField(c, 'textColor', '#ffffff', () => { commit(true); updPrev(); }), t('char.tcolor.hint'))),
         h('div', { class: 'grid3' }, field(t('char.font'), fontSelect(c.font, v => { c.font = v; commit(true); updPrev(); }), t('char.font.hint'))),
+        field(t('char.extra'), bindInput(c, 'extra', { mono: true, ph: 'kind=nvl, image="eileen"', onChange: () => commit() }), t('char.extra.hint')),
         prev),
       h('div', { class: 'grid2' }, field(t('char.notes'), bindInput(c, 'notes', { onChange: () => commit() })),
         field(t('char.always'), switchEl(c.always, v => { c.always = v; commit(true); }), t('char.always.hint'))),
