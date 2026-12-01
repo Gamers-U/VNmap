@@ -26,6 +26,7 @@ Object.assign(D, {
   'ml.unknown': ['Строка {0}: не похоже на команду Ren\'Py. Обычный текст оформляется как реплика в кавычках: {1}', 'Line {0}: this does not look like a Ren\'Py command. Plain text must be written as a line in quotes: {1}'],
   'ml.dollar': ['Строка {0}: присваивание без «$» в начале: {1}', 'Line {0}: an assignment without "$" at the start: {1}'],
   'ml.interp': ['Строка {0}: в тексте стоит «[{2}]», а имени «{2}» в проекте нет. Ren\'Py попытается подставить значение и остановит игру ошибкой NameError. Если это ремарка или просто скобка, пишите «[[». Если имя задано вне проекта, добавьте его в «Переменные»: {1}', 'Line {0}: the text has “[{2}]”, but there is no name “{2}” in the project. Ren\'Py will try to substitute its value and stop the game with a NameError. If it is a stage note or just a bracket, write “[[”. If the name is defined outside the project, add it to Variables: {1}'],
+  'ml.inq': ['Строка {0}: внутри реплики стоят прямые кавычки ". Ren\'Py решит, что реплика кончилась раньше, и остановится с синтаксической ошибкой. Поставьте перед внутренней кавычкой «\\» (\\") или возьмите «ёлочки»: {1}', 'Line {0}: straight quotes " inside the line. Ren\'Py will think the line ended early and stop with a syntax error. Put a backslash before the inner quote (\\") or use «guillemets»: {1}'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
   'ml.fix': ['Исправить в главе', 'Fix in this chapter'],
 });
@@ -184,6 +185,28 @@ function mlFixSpaces(line) {
   const head = i < 0 ? s : s.slice(0, i), tail = i < 0 ? '' : s.slice(i);
   return head.replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), ' ') + tail;
 }
+/** После первой строки идёт ещё одна, и не «if», «with», аргументы: значит, внутри реплики стоят прямые кавычки. code — строка, где тексты заменены на «""». */
+function mlInnerQuote(code) {
+  const i = code.indexOf('""');
+  if (i < 0) return false;
+  const tail = code.slice(i + 2);
+  if (tail.indexOf('""') < 0) return false;
+  return !/^\s*(?:(?:if|with|id|nointeract|as|at|onlayer|behind|zorder)\b|[(:#\[{])/.test(tail);
+}
+/** Прямые кавычки внутри реплики: перед каждой внутренней ставится «\\». Только для понятной формы строки (одна реплика, после неё «with …», «if …» без строк или «:»). */
+function mlFixInq(line) {
+  const q = [];
+  for (let k = 0; k < line.length; k++) { if (line[k] === '\\') { k++; continue; } if (line[k] === '"') q.push(k); }
+  if (q.length < 3) return null;
+  const a = q[0], z = q[q.length - 1];
+  if (!/^\s*(?:[A-Za-z_][\w.@]*\s+)*$/.test(line.slice(0, a))) return null;
+  if (!/^\s*(?:(?:with\s+[\w.]+|if\s+[^"']+?)\s*)?:?\s*$/.test(line.slice(z + 1))) return null;
+  if (/"\s+(?:if|with)\s/.test(line.slice(0, z))) return null;                                   // в условии «if» есть своя строка: где кончается реплика, не понять
+  const body = line.slice(a + 1, z).replace(/(\\.)|"/g, (m, esc) => esc || '\\"');
+  const out = line.slice(0, a) + '"' + body + '"' + line.slice(z + 1);
+  const re = mlScan([out])[0];
+  return re.strs.length === 1 && !re.find.length ? out : null;
+}
 function mlFixDollar(line) {
   const m = /^(\s*)([A-Za-z_][\w.]*(?:\[[^\]]*\])?\s*(?:[-+*\/]?=)(?!=).*)$/.exec(line);
   return m && !/^\s*(?:define|default)\b/.test(line) ? m[1] + '$ ' + m[2] : null;
@@ -239,6 +262,7 @@ function mlLint(lines, known) {
     else if (endsColon) opener = true;
     /* текст реплик */
     if (mlSayLike(code)) for (const s of r.strs) for (const x of mlText(s.text)) add(r, x.code, x.code === 'tagmis' || x.code === 'brace' ? 'error' : 'warn', { arg: x.arg });
+    if (mlSayLike(code) && !r.find.length && r.strs.length >= 2 && mlInnerQuote(code)) add(r, 'inq', 'error', { fix: mlFixInq(raw) !== null ? mlFixInq : null });   // прямые кавычки внутри реплики
     if (known && mlSayLike(code)) for (const s of r.strs) for (const x of mlInterps(s.text)) if (mlUnknownName(x.name, known)) add(r, 'interp', 'warn', { arg: x.name, fix: l => mlFixInterp(l, known) });   // подстановка [имя] без такого имени: NameError в игре
     /* неизвестная команда */
     if (foreign < 0 && !r.strs.length && !r.find.length && first && !ML_KEYWORDS.has(first) && code[0] !== '$' && code[0] !== '@' && !opener && !b.open && ind >= 0) {
@@ -261,7 +285,7 @@ function mlMessage(f) {
     case 'interp': return t('ml.interp', f.line, q, f.arg);
     case 'colon': return t('ml.colon', f.line, f.extra, q);
     case 'nbsp': return t('ml.nbsp', f.line, JSON.stringify(q).slice(1, -1).replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), '␣'));
-    case 'indent': case 'dedent': case 'noblock': case 'eq': case 'paren': case 'unknown': case 'dollar': case 'curly': case 'unclosed': case 'multiline': case 'bracket': case 'brace':
+    case 'indent': case 'dedent': case 'noblock': case 'eq': case 'inq': case 'paren': case 'unknown': case 'dollar': case 'curly': case 'unclosed': case 'multiline': case 'bracket': case 'brace':
       return t('ml.' + f.code, f.line, q);
     default: return t('ml.' + f.code, f.line, q);
   }
