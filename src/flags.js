@@ -91,7 +91,7 @@ function flagAnalysis() {
   /* имена из условий, которых нет ни в реестре, ни в присвоениях, ни в объявлениях: скорее всего опечатка */
   const unknown = new Map(), tagSet = new Set(P.characters.map(c => c.tag));
   for (const u of usersRaw) for (const nm of condIdents(u.cond)) {
-    if (reg.has(nm) || setters.has(nm) || declared.has(nm) || pyDefs.has(nm) || tagSet.has(nm) || FLAG_EXTERN.has(nm)) continue;
+    if (reg.has(nm) || setters.has(nm) || declared.has(nm) || pyDefs.has(nm) || tagSet.has(nm) || FLAG_EXTERN.has(nm) || nm[0] === '_') continue;      // «_return», «_in_replay» и другие «_имя» — служебные имена Ren'Py и Python, не опечатки (1.7.67)
     if (!unknown.has(nm)) unknown.set(nm, []);
     unknown.get(nm).push({ node: u.node, file: u.file, edge: u.edge, cond: u.cond });
   }

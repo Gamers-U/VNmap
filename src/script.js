@@ -33,17 +33,17 @@ function parseUsage(script) {
     out.push({ kind, name, expr: expr || '' });
   };
   for (const raw of String(script || '').split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
+    const line = rpiCut(raw.trim());                                   // комментарий в конце строки не часть названия (1.7.67)
+    if (!line) continue;
     let m;
-    const toks = line.split(/\s+/);
-    const head = (arr) => { const o = []; for (const w of arr) { if (STOP.has(w) || /^["']/.test(w)) break; o.push(w); } return o; };
+    const toks = line.replace(/:$/, '').split(/\s+/);                  // «show имя:» — начало блока ATL, двоеточие не часть названия
+    const head = (arr) => { const o = []; for (const w of arr) { if (STOP.has(w) || /^["']/.test(w) || w.includes('(')) break; o.push(w); } return o; };
     if (toks[0] === 'scene') {
       const nm = head(toks.slice(1));
       if (nm.length && !['black', 'expression'].includes(nm[0])) add('bg', nm.join(' '));
     } else if (toks[0] === 'show') {
       const nm = head(toks.slice(1));
-      if (nm.length && !['text', 'screen', 'expression'].includes(nm[0])) add('sprite', nm[0], nm.slice(1).join(' '));
+      if (nm.length && !['text', 'screen', 'expression', 'layer'].includes(nm[0]) && !(nm[0] === 'image' && toks.length > 2 && toks[2].includes('('))) add('sprite', nm[0], nm.slice(1).join(' '));
       const at = line.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""').match(/\bat\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/);
       if (at) at[1].split(',').forEach(x => add('tf', x.trim()));
     } else if ((m = line.match(/^(?:play|queue)\s+(music|sound|audio|voice)\s+(?:\[?\s*)?["']([^"']+)["']/))) {

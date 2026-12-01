@@ -10,6 +10,13 @@ const RE_J_ELSE = /^else\s*:\s*(?:#.*)?$/;
 const RE_J_MENU = /^menu(?:\s+\w+)?\s*:\s*(?:#.*)?$/;
 const RE_J_CHOICE = /^("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')(?:\s+if\s+(.*?))?\s*:\s*(?:#.*)?$/;
 const RE_J_LABEL = /^label\s+([A-Za-z_]\w*)/;
+/** Цель команды jump/call — только имя метки: «call имя from _call_имя», «call имя(арг)» и «call имя pass …» дают «имя»; «call screen имя» вызывает экран, а не метку — тогда пусто (1.7.67). */
+function jumpTargetName(stmt, rest) {
+  const raw = String(rest || '').replace(/^["']|["']$/g, '');
+  if (stmt === 'call' && /^screen\b/.test(raw)) return '';
+  const tm = /^([\p{L}_.][\p{L}\p{N}_.]*)\s*(?:\(.*\))?\s*(?:pass\b.*)?(?:from\s+[\p{L}_][\p{L}\p{N}_]*)?\s*$/u.exec(raw);
+  return tm ? tm[1] : raw;
+}
 /** Метка в любом месте текста главы: «label имя:» с отступом (метка внутри блока) и «menu имя:» (меню с именем тоже метка, на неё можно сделать jump) — 1.7.63. */
 const RE_J_DECL = /^\s*(?:label|menu)\s+([A-Za-z_]\w*)(?=\s*[(:]|\s*$|\s+hide\b)/;
 const jKey = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -67,8 +74,8 @@ function jumpAnalysis() {
         if (stack.some(x => x.kind === 'menu') && (m = RE_J_CHOICE.exec(body))) { stack.push({ indent: ind, kind: 'choice', caption: m[1].slice(1, -1), cond: m[2] || '' }); return; }
         if (!(m = RE_J_STMT.exec(body))) return;
         const stmt = m[1];
-        let rawTarget = m[2].replace(/^["']|["']$/g, '');
-        { const tm = /^([\p{L}_.][\p{L}\p{N}_.]*)\s*(?:\(.*\))?\s*(?:pass\b.*)?(?:from\s+[\p{L}_][\p{L}\p{N}_]*)?\s*$/u.exec(rawTarget); if (tm) rawTarget = tm[1]; }          // «call имя from _call_имя» и «call имя(арг)»: цель только имя (1.7.62)
+        const rawTarget = jumpTargetName(stmt, m[2]);                     // «call имя from _call_имя» и «call имя(арг)»: цель только имя (1.7.62)
+        if (!rawTarget) return;                                           // «call screen …»: не метка
         const tg = targets.get(jKey(rawTarget));
         const conds = stack.map(jumpCondText).filter(Boolean);
         const first = stack.find(x => x.kind !== 'menu');

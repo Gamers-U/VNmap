@@ -160,6 +160,7 @@ kbd{font:600 11px/1 var(--font);display:inline-block;padding:3px 6px;border-radi
 .modal.dlg{width:min(420px,100%)}
 .modal.dlg.wide{width:min(580px,100%)}
 .modal.stats-m{width:min(780px,100%);height:min(740px,100%)}
+.modal.stats-m.sh-m{height:auto;max-height:100%}                               /* «Статистика»: окно по высоте содержимого, без пустой половины (1.7.67) */
 .modal.help-m{width:min(1000px,100%);height:min(780px,100%)}
 .modal.search-m{width:min(700px,100%);max-height:76vh}
 .m-wrap{display:flex;flex-direction:column;min-height:0;flex:1}

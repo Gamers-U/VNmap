@@ -47,10 +47,10 @@ function anGraph() {
   if (AN_G && AN_G.ver === DATA_VER && AN_G.n === P.nodes.length) return AN_G;
   const nodes = P.nodes.filter(n => n.type !== 'note'), ids = new Set(nodes.map(n => n.id));
   const out = new Map(nodes.map(n => [n.id, []])), inn = new Map(nodes.map(n => [n.id, []]));
-  const add = (from, to, e) => { if (!ids.has(from) || !ids.has(to) || from === to) return; out.get(from).push({ to, e }); inn.get(to).push({ from, e }); };
+  const add = (from, to, e, call) => { if (!ids.has(from) || !ids.has(to) || from === to) return; out.get(from).push({ to, e, call: !!call }); inn.get(to).push({ from, e }); };
   for (const e of P.edges) add(e.from, e.to, e);
   let jl = []; try { jl = jumpAnalysis().links; } catch (x) { jl = []; }
-  for (const L of jl) add(L.from, L.to, null);
+  for (const L of jl) add(L.from, L.to, null, L.items.length > 0 && L.items.every(i => i.stmt === 'call'));      // только «call»: вызов подпрограммы, блок после него возвращается и может быть концовкой (1.7.67)
   AN_G = { ver: DATA_VER, n: P.nodes.length, nodes, ids, out, inn };
   return AN_G;
 }
@@ -324,6 +324,7 @@ function anSpeech() {
 
 /* ---------- проверка сюжета ---------- */
 const AN_STD_LABELS = new Set(['start', ...RPY_HOOK_LABELS]);
+const AN_ENGINE_VARS = new Set(['quick_menu']);      // переменные, которые читают стандартные экраны Ren'Py: из сюжета их можно и не трогать
 /** Список находок: { sev: 'err'|'warn'|'info', code, text, nodeId, fileId, edgeId }. */
 function anChecks() {
   const out = [], G = anGraph(), A = anPaths(), push = (sev, code, text, o) => out.push(Object.assign({ sev, code, text }, o || {}));
@@ -340,26 +341,31 @@ function anChecks() {
   /* тупики и развилки */
   for (const n of real) {
     const outs = G.out.get(n.id), mine = n.files.map(f => f.script || '').join('\n');
-    if (n.type === 'ending') { if (outs.length) push('info', 'endout', t('an.c.endout', nn(n)), { nodeId: n.id, key: 'endout|' + n.id }); continue; }
+    if (n.type === 'ending') { if (outs.some(o => !o.call)) push('info', 'endout', t('an.c.endout', nn(n)), { nodeId: n.id, key: 'endout|' + n.id }); continue; }
     if (!outs.length && A.reached.has(n.id) && !/^\s*(?:return|jump|call)\b|renpy\.(?:full_restart|quit)/m.test(mine)) push('warn', 'deadend', t('an.c.deadend', nn(n)), { nodeId: n.id, key: 'deadend|' + n.id });
     if (n.type === 'fork' && new Set(outs.map(o => o.to)).size < 2) push('warn', 'forkfew', t('an.c.forkfew', nn(n)), { nodeId: n.id, key: 'forkfew|' + n.id });
   }
   /* флаги */
   const FA = flagAnalysis();
+  const ccBody = (typeof P.code !== 'undefined' && P.code ? P.code : []).filter(c => c.on !== false).map(c => String(c.text || '').split('\n').filter(l => !/^\s*(?:default|define)\b/.test(l)).join('\n')).join('\n');
+  const usedInCode = nm => AN_ENGINE_VARS.has(nm) || (ccBody && new RegExp('(?<![\\w.])' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)').test(ccBody));   // экраны и код проекта тоже используют переменные (1.7.67)
+  const setInCode = nm => !!ccBody && new RegExp('(?<![\\w.])' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-+*/%]?=(?!=)').test(ccBody);
   for (const r of FA.names.values()) {
     const first = (r.setters[0] || r.users[0] || {}), nid = first.node ? first.node.id : undefined;
-    if (r.setters.length && !r.users.length) push('info', 'flagdead', t('an.c.flagdead', r.name), { nodeId: nid, key: 'flagdead|' + r.name });
-    if (r.users.length && !r.setters.length) push('info', 'flagconst', t('an.c.flagconst', r.name), { nodeId: nid, key: 'flagconst|' + r.name });
+    if (r.setters.length && !r.users.length && !usedInCode(r.name)) push('info', 'flagdead', t('an.c.flagdead', r.name), { nodeId: nid, key: 'flagdead|' + r.name });
+    if (r.users.length && !r.setters.length && !setInCode(r.name)) push('info', 'flagconst', t('an.c.flagconst', r.name), { nodeId: nid, key: 'flagconst|' + r.name });
     for (const x of r.unreached.slice(0, 3)) { const a = nodeById(x.from), b = nodeById(x.to); if (a && b) push('warn', 'flagfar', t('an.c.flagfar', r.name, nn(a), nn(b)), { nodeId: b.id, key: 'flagfar|' + r.name + '|' + a.id + '|' + b.id }); }
   }
   for (const [nm, users] of FA.unknown) push('warn', 'flagnoset', t('an.c.flagnoset', nm), { nodeId: users[0].node.id, key: 'flagnoset|' + nm });
-  for (const v of P.vars) if (v.name && !FA.names.get(v.name).setters.length && !FA.names.get(v.name).users.length) push('info', 'varunused', t('an.c.varunused', v.name), { key: 'varunused|' + v.name });
+  for (const v of P.vars) if (v.name && !FA.names.get(v.name).setters.length && !FA.names.get(v.name).users.length && !usedInCode(v.name)) push('info', 'varunused', t('an.c.varunused', v.name), { key: 'varunused|' + v.name });
   /* условия, которые никогда не сработают */
   for (const d of anStates().dead) push('warn', 'edgedead', t('an.c.edgedead', (nodeById(d.edge.from) || {}).title || '?', (nodeById(d.edge.to) || {}).title || '?', d.edge.cond, d.why), { edgeId: d.edge.id, nodeId: d.edge.from, key: 'edgedead|' + d.edge.id });
   /* метки и переходы */
   const targets = jumpTargetMap(), seenLabel = new Map();
   const ccLab = new Map();           // метки из «Своего кода» (customcode.js): переходы на них не ошибка, а совпадение с метками глав ошибка
   if (typeof ccScan === 'function') for (const c of P.code || []) if (c.on !== false) for (const lb of ccScan(c.text).labels) if (!ccLab.has(lb)) ccLab.set(lb, c.name);
+  const localLab = new Set();          // местные метки «label .имя» внутри метки: переход «jump .имя» и «jump родитель.имя» (1.7.67)
+  for (const n of real) for (const f of n.files) { let cur = ''; for (const l of String(f.script || '').split('\n')) { const m = /^\s*label\s+([A-Za-z_]\w*)?(\.[A-Za-z_]\w*)?/.exec(l); if (!m) continue; if (m[1] && !m[2]) { cur = m[1]; continue; } if (m[2]) { localLab.add(m[2]); if (m[1] || cur) localLab.add((m[1] || cur) + m[2]); } } }
   for (const n of real) for (const f of n.files) {
     const lines = String(f.script || '').replace(/\r\n?/g, '\n').split('\n');
     const own = new Set();
@@ -367,8 +373,8 @@ function anChecks() {
     const reported = new Set();
     for (const l of lines) {
       const m = RE_J_STMT.exec(l.trim()); if (!m) continue;
-      const tg = m[2].replace(/^["']|["']$/g, '');
-      if (reported.has(tg) || AN_STD_LABELS.has(tg) || own.has(tg) || ccLab.has(tg) || targets.has(jKey(tg)) || /^\[|[()+]/.test(tg)) continue;
+      const tg = jumpTargetName(m[1], m[2]);
+      if (!tg || reported.has(tg) || localLab.has(tg) || (tg.includes('.') && localLab.has(tg.slice(tg.lastIndexOf('.')))) || AN_STD_LABELS.has(tg) || own.has(tg) || ccLab.has(tg) || targets.has(jKey(tg)) || /^\[|[()+]/.test(tg)) continue;
       reported.add(tg); push('warn', 'badjump', t('an.c.badjump', tg, nn(n)), { nodeId: n.id, fileId: f.id, key: 'badjump|' + f.id + '|' + tg });
     }
   }
