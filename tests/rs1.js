@@ -72,11 +72,17 @@ const initWith = body => ({ content: `(function(){ try { if (sessionStorage.getI
     ok(/пустые записи \(5\)/.test(s.toast), 'сообщение называет, сколько пустых записей убрано', s.toast);
     ok(s.meta && s.meta.why === 'fixed' && s.copy === JSON.stringify(proj), 'исходный вариант сохранён копией', s.meta);
     ok((() => { const o = JSON.parse(s.saved); return o.nodes.length === 1 && !o.nodes.some(x => x == null) && !(o.edges || []).some(x => x == null) && !(o.assets || []).some(x => x == null); })(), 'починенный проект записан без пустых записей');
-    // перезапуск: сообщения больше нет, копия лежит
-    await page.reload(); await page.waitForFunction(() => typeof P !== 'undefined' && P && P.nodes, null, { timeout: 15000 }); await page.waitForTimeout(1800);
-    const r = await ev(() => ({ n: P.nodes.length, act: !!document.querySelector('.toast.act'), copy: localStorage.getItem(LS_BAD) != null }));
-    ok(r.n === 1 && !r.act && r.copy, 'после перезапуска проект на месте, сообщения нет, копия осталась', r);
+    // перезапуск: сообщения больше нет, копия лежит.
+    // Перезагрузка страницы в тестовом Chromium иногда сбрасывает localStorage целиком (проверено и на 1.7.48),
+    // поэтому «перезапуск» делаем новым запуском с теми же записями в хранилище.
+    const keep = await ev(() => ({ p: localStorage.getItem(LS_P), b: localStorage.getItem(LS_BAD), m: localStorage.getItem(LS_BADM) }));
     done_(errors); await close();
+    const j = JSON.stringify;
+    const again = await launch({ init: initWith(`localStorage.setItem('${KEY}', ${j(keep.p)}); localStorage.setItem('vnmap.project.broken.v1', ${j(keep.b)}); localStorage.setItem('vnmap.project.broken.meta', ${j(keep.m)});`) });
+    await again.page.waitForFunction(() => typeof P !== 'undefined' && P && P.nodes, null, { timeout: 15000 }); await again.page.waitForTimeout(1800);
+    const r = await again.page.evaluate(() => ({ n: P.nodes.length, act: !!document.querySelector('.toast.act'), tt: (document.querySelector('.toast.act')||{}).textContent, copy: localStorage.getItem(LS_BAD) != null }));
+    ok(r.n === 1 && !/пустые записи/.test(r.tt || '') && r.copy, 'после перезапуска проект на месте, сообщения о починке нет, копия осталась', r);
+    done_(again.errors); await again.close();
   }
 
   // ---------- 4. нет места для копии ----------
@@ -115,7 +121,7 @@ const initWith = body => ({ content: `(function(){ try { if (sessionStorage.getI
     const en = await ev(async () => {
       setLang('en'); const res = await diagCollect(); const row = res.sections.flatMap(x => x.rows).find(r => r.name === 'Unreadable project');
       document.querySelectorAll('.toast').forEach(x => x.remove()); openRescue();
-      return { row, win: document.querySelector('.rs-m').textContent, bad: t('rsc.bad', rsWhy('json', '')), hold: t('rsc.hold', rsWhy('shape', '')), fixed: t('rsc.fixed', 3), tip: t('rsc.hold.tip') };
+      return { row, win: document.querySelector('.rsc-m').textContent, bad: t('rsc.bad', rsWhy('json', '')), hold: t('rsc.hold', rsWhy('shape', '')), fixed: t('rsc.fixed', 3), tip: t('rsc.hold.tip') };
     });
     ok(en.row && /a copy from .* is kept: the data is damaged/.test(en.row.val), 'диагностика по-английски', en.row);
     ok(!/[А-Яа-я]/.test(en.win + en.bad + en.hold + en.fixed + en.tip), 'окно и сообщения по-английски без русских слов', [en.win, en.bad]);

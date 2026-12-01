@@ -45,10 +45,11 @@ const { launch, ok, done } = require('./lib');
   const b = await ev(() => {
     const r = {}; const orig = Storage.prototype.setItem;
     UI.saveWarnAt = 0; document.querySelectorAll('.toast').forEach(x => x.remove());
+    P.stoPad = 'п' + Math.random();                                    // есть что записывать (без правок saveNow ничего не пишет)
     Storage.prototype.setItem = function () { const e = new Error('blocked'); e.name = 'SecurityError'; throw e; };
     saveNow(); Storage.prototype.setItem = orig;
     const t1 = document.querySelector('.toast'); r.txt = t1 ? t1.textContent : ''; r.why = UI.saveWhy;
-    saveNow(); r.back = UI.saveState; document.querySelectorAll('.toast').forEach(x => x.remove());
+    delete P.stoPad; saveNow(); r.back = UI.saveState; document.querySelectorAll('.toast').forEach(x => x.remove());
     return r;
   });
   ok(b.why === 'blocked' && /Правки не записались: браузер не даёт сохранять данные сайта\./.test(b.txt) && /Сохранить в файл/.test(b.txt), 'запрет браузера: своя причина в сообщении', b);
@@ -59,10 +60,11 @@ const { launch, ok, done } = require('./lib');
     const r = {}; const c = window.deskCommand; window.__cmd = null;
     const was = typeof DESK !== 'undefined' ? DESK : undefined;
     r.src = stoSaveFile.toString();
+    P.stoPad = 'e' + Math.random();
     setLang('en'); const orig = Storage.prototype.setItem; UI.saveWarnAt = 0; document.querySelectorAll('.toast').forEach(x => x.remove());
     Storage.prototype.setItem = function () { const e = new Error('q'); e.name = 'QuotaExceededError'; throw e; };
     saveNow(); Storage.prototype.setItem = orig;
-    const t1 = document.querySelector('.toast'); r.en = t1 ? t1.textContent : ''; setLang('ru'); saveNow(); document.querySelectorAll('.toast').forEach(x => x.remove());
+    const t1 = document.querySelector('.toast'); r.en = t1 ? t1.textContent : ''; setLang('ru'); delete P.stoPad; saveNow(); document.querySelectorAll('.toast').forEach(x => x.remove());
     return r;
   });
   ok(/DESK/.test(d.src) && /deskCommand\('save'\)/.test(d.src) && /exportJSON\(\)/.test(d.src), 'в программе для компьютера кнопка вызывает сохранение файла, в браузере скачивание', d.src);

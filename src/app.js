@@ -95,7 +95,7 @@ function updateSaveBadge() {
   const st = UI.saveState;
   el.className = 'save-badge ' + st;
   el.textContent = t('save.' + st);
-  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'hold' ? t('rsc.hold.tip') : UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
+  el.setAttribute('data-tip', st === 'error' ? (UI.saveWhy === 'tab' ? t('tab.tip') : UI.saveWhy === 'hold' ? t('rsc.hold.tip') : UI.saveWhy === 'quota' ? t('save.error.quota', stoMB(UI.saveSize || 0)) : t('save.error.tip')) : t('save.tip') + t('sn.badge'));
 }
 function updateZoomLabel() { const el = $('#zoom-label'); if (el && P) el.textContent = Math.round(P.view.k * 100) + '%'; }
 function ago(ms) {
@@ -205,7 +205,7 @@ function boot() {
   if (typeof snStart === 'function') snStart();
   renderAll(); if (first) fitAll(false); else applyView();
   document.addEventListener('keydown', onKey);
-  window.addEventListener('beforeunload', () => { flushHistory(); saveNow(); });
+  window.addEventListener('beforeunload', e => { flushHistory(); saveNow(); if (UI.tabHold) { e.preventDefault(); e.returnValue = ''; } });         // выбор версии не сделан: браузер переспросит перед закрытием
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushHistory(); saveNow(); } });
   window.addEventListener('dragover', e => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
   window.addEventListener('drop', e => {

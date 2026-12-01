@@ -3210,7 +3210,9 @@ html.has-winbar.wb-auto:not(.wb-peek) .wb-hot{display:block}
 .aic-size{font-size:12px;color:var(--text3);line-height:1.4;margin-top:2px}
 .aic-size.big{color:var(--warn,#d9a441)}
 .aic-size.huge{color:var(--danger,#e5534b)}
-.rs-m { width: min(560px, 94vw); }
+.modal.rsc-m { width: min(560px, 94vw); }
+.modal.tab-m { width: min(560px, 94vw); }
+.tab-acts { flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .rs-snaps { margin-top: 14px; }
 .rs-snap { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
 .rs-snap-t { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }

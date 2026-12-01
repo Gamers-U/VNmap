@@ -70,6 +70,7 @@ const { launch, ok, done } = require('./lib');
     const i = stoInfo(); localStorage.setItem('zz.junk', 'j'.repeat(i.quota - i.total - 'zz.junk'.length - 200));
     P.stoPad = 'я'.repeat(3000);
     const freed = stoMakeRoom(JSON.stringify(P));
+    UI.lastStored = localStorage.getItem(LS_P);                        // stoMakeRoom записал проект в обход saveNow
     const res = { freed, ide: localStorage.getItem(LS_IDE_BAK) != null, logs: localStorage.getItem('vnmap.logs.v1.zz') != null, use: localStorage.getItem(LS_USE) != null, rec: localStorage.getItem(LS_GHR) != null, proj: localStorage.getItem(LS_P).includes('я'.repeat(3000)) };
     localStorage.removeItem('zz.junk'); delete P.stoPad;
     return res;

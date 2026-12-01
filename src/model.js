@@ -521,12 +521,16 @@ function saveNow() {
   if (typeof SAT !== 'undefined' && SAT.tool) return;                 // окно-спутник ничего не пишет: проект сохраняет главное окно
   if (typeof GAME !== 'undefined' && GAME) return;                 // в HTML-игре для тестеров проект не сохраняется
   const str = JSON.stringify(P);
+  const guard = tabCheck(str);                                                                 // две вкладки: чужую работу не затираем (tabs.js)
+  if (guard === 'hold') { UI.saveWhy = 'tab'; setSaveState('error'); return; }
+  if (guard === 'same') { UI.saveWhy = ''; UI.saveWarnAt = 0; setSaveState('saved'); return; }                    // с последней записи ничего не изменилось
   let ok = lsSet(LS_P, str);
+  if (ok) UI.lastStored = str;
   UI.saveSize = str.length; UI.saveWhy = '';
   let freed = [];
   if (!ok && lsQuotaErr() && typeof stoMakeRoom === 'function') {                 // места не хватило: проект важнее копий и журналов
     freed = stoMakeRoom(str);
-    ok = lsSet(LS_P, str);
+    ok = lsSet(LS_P, str); if (ok) UI.lastStored = str;
     if (ok && freed.length) toast(t('sto.freed', freed.map(k => t(k)).join(', ')), 9000);
   }
   if (!ok) UI.saveWhy = lsQuotaErr() ? 'quota' : 'blocked';
@@ -546,6 +550,7 @@ function loadSettings() {
 /** Сохранённый проект. null — проекта нет (первый запуск) или он не читается: во втором случае RS.bad хранит исходный текст (rescue.js), чтобы демо его не затёрло. */
 function loadProject() {
   const raw = lsGet(LS_P);
+  UI.lastStored = raw || '';                                                                   // что лежит в хранилище по нашим сведениям (tabs.js)
   if (!raw) return null;
   const r = rsLoad(raw);
   if (r.p) { if (r.fixed) { RS.fixed = r.fixed; RS.fixedRaw = raw; } return r.p; }

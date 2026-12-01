@@ -114,7 +114,7 @@ async function rsOpenSnap(m) {
 /** Окно «Непрочитанный проект»: сведения, «Скачать копию», «Удалить копию». */
 function openRescue() {
   const m = openModal({
-    cls: 'rs-m',
+    cls: 'rsc-m',
     build: mm => {
       const meta = rsMeta(), body = h('div', { class: 'rs-body', id: 'rs-body' });
       let snaps = null;                                                                  // null — ещё ищем

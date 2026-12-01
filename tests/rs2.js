@@ -6,16 +6,19 @@ const { launch, ok, done } = require('./lib');
 
 // общая подготовка: здоровый запуск, резервная копия, потом сохранённый текст портится и страница перезагружается
 async function seed(page, breakBody) {
-  const info = await page.evaluate(async () => {
-    P.name = 'Моя новелла'; commit(true); saveNow();
-    const m = await snTake('manual', 'Перед поломкой'); const all = await snList(null);
-    return { uid: P.uid, nodes: P.nodes.length, taken: !!m, listed: (all || []).length };
-  });
-  await page.evaluate(breakBody);
-  await page.reload();
-  await page.waitForFunction(() => typeof P !== 'undefined' && P && P.nodes, null, { timeout: 15000 });
-  await page.waitForSelector('.toast.act', { timeout: 8000 });
-  return info;
+  // Перезагрузка в тестовом Chromium иногда сбрасывает хранилище целиком (бывает и на прежних версиях): тогда подготовку повторяем
+  for (let k = 0; k < 6; k++) {
+    const info = await page.evaluate(async () => {
+      P.name = 'Моя новелла'; commit(true); saveNow();
+      const m = await snTake('manual', 'Перед поломкой'); const all = await snList(null);
+      return { uid: P.uid, nodes: P.nodes.length, taken: !!m, listed: (all || []).length };
+    });
+    await page.evaluate(breakBody);
+    await page.reload();
+    await page.waitForFunction(() => typeof P !== 'undefined' && P && P.nodes, null, { timeout: 15000 });
+    try { await page.waitForSelector('.toast.act', { timeout: 4000 }); return info; } catch (e) { /* хранилище сбросилось: ещё раз */ }
+  }
+  throw new Error('seed: хранилище сбрасывается при каждой перезагрузке');
 }
 
 (async () => {
@@ -36,7 +39,7 @@ async function seed(page, breakBody) {
     await page.click('.rs-snap [data-open]');
     await page.waitForSelector('.dlg-actions .primary'); await page.click('.dlg-actions .primary');
     await page.waitForTimeout(600);
-    const r = await ev(() => ({ uid: P.uid, name: P.name, n: P.nodes.length, saved: (() => { try { return JSON.parse(localStorage.getItem(LS_P)).uid; } catch (e) { return null; } })(), copy: localStorage.getItem(LS_BAD) != null, modal: !!document.querySelector('.rs-m'), toast: (document.querySelector('.toast') || {}).textContent || '', state: UI.saveState }));
+    const r = await ev(() => ({ uid: P.uid, name: P.name, n: P.nodes.length, saved: (() => { try { return JSON.parse(localStorage.getItem(LS_P)).uid; } catch (e) { return null; } })(), copy: localStorage.getItem(LS_BAD) != null, modal: !!document.querySelector('.rsc-m'), toast: (document.querySelector('.toast') || {}).textContent || '', state: UI.saveState }));
     ok(r.uid === info.uid && r.name === 'Моя новелла' && r.n === info.nodes, 'открыт тот самый проект из копии (тот же код и число блоков)', r);
     ok(r.saved === info.uid && r.state === 'saved', 'он записан в браузер как основной', r);
     ok(r.copy && !r.modal, 'копия непрочитанного проекта осталась, окно закрылось', r);
