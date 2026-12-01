@@ -18,6 +18,9 @@ Object.assign(D, {
   'sto.n.usage': ['счётчики «Чем вы пользуетесь»', 'the “What you use” counters'], 'sto.n.recent': ['список недавних открытий с GitHub', 'the list of recent GitHub openings'],
   'sto.k.project': ['проект', 'the project'], 'sto.k.settings': ['настройки', 'settings'], 'sto.k.ai': ['подключение ИИ', 'AI connection'], 'sto.k.gh': ['GitHub', 'GitHub'], 'sto.k.drive': ['Google Диск', 'Google Drive'], 'sto.k.other': ['прочее', 'other'],
   'save.error.quota': ['В хранилище браузера не осталось места (проект занимает {0} МБ). Сохраните проект в файл (Ctrl+S), иначе изменения пропадут. «Настройки → Диагностика» покажет, что занимает место.', 'There is no room left in the browser storage (the project takes {0} MB). Save the project to a file (Ctrl+S) or the changes will be lost. Settings → Diagnostics shows what takes the space.'],
+  'sto.fail.quota': ['Правки не записались: в хранилище браузера кончилось место. Сохраните проект в файл, пока он открыт.', 'The changes were not written: the browser storage is out of space. Save the project to a file while it is open.'],
+  'sto.fail.blocked': ['Правки не записались: браузер не даёт сохранять данные сайта. Сохраните проект в файл, пока он открыт.', 'The changes were not written: the browser does not allow saving site data. Save the project to a file while it is open.'],
+  'sto.fail.btn': ['Сохранить в файл', 'Save to a file'],
   'dgn.sto': ['Место в хранилище', 'Storage space'],
   'dgn.sto.v': ['занято около {0} из примерно {1} МБ ({2} %): проект {3} МБ, всё остальное {4} МБ', 'about {0} of roughly {1} MB used ({2} %): the project {3} MB, everything else {4} MB'],
   'dgn.sto.warn': [' Сохраните проект в файл (Ctrl+S).', ' Save the project to a file (Ctrl+S).'],
@@ -104,3 +107,13 @@ function stoDiagRows(row) {
   if (top.length) rows.push(row('info', t('dgn.sto.top'), top.map(x => stoName(x.key) + ' ' + stoMB(x.size) + ' ' + (S && S.lang === 'en' ? 'MB' : 'МБ')).join(', ')));
   return rows;
 }
+/** Запись проекта не удалась: подпись «Не сохранено» легко не заметить, поэтому один раз на полосу неудач (и снова через 5 минут, если не прошло) приходит сообщение с кнопкой «Сохранить в файл». */
+function stoFailNotice(why) {
+  const now = Date.now();
+  if (UI.saveWarnAt && now - UI.saveWarnAt < 300000) return false;
+  UI.saveWarnAt = now;
+  toastAct(t(why === 'quota' ? 'sto.fail.quota' : 'sto.fail.blocked'), t('sto.fail.btn'), stoSaveFile, 30000);
+  return true;
+}
+/** Тот же путь, что у Ctrl+S: в программе для компьютера файл проекта, в браузере скачивание .vnmap. */
+function stoSaveFile() { if (typeof DESK !== 'undefined' && DESK) deskCommand('save'); else exportJSON(); }

@@ -529,7 +529,9 @@ function saveNow() {
     if (ok && freed.length) toast(t('sto.freed', freed.map(k => t(k)).join(', ')), 9000);
   }
   if (!ok) UI.saveWhy = lsQuotaErr() ? 'quota' : 'blocked';
+  else UI.saveWarnAt = 0;                                                           // после удачной записи следующая неудача снова предупредит сразу
   setSaveState(ok ? 'saved' : 'error');
+  if (!ok && typeof stoFailNotice === 'function') stoFailNotice(UI.saveWhy);
   if (ok && !freed.length && typeof stoWatch === 'function') stoWatch();           // предупреждение не затирает сообщение об уборке
 }
 function saveSettings() { lsSet(LS_S, JSON.stringify(S)); }
