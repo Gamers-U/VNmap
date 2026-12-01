@@ -93,7 +93,11 @@ js = js.replace('/*CHANGELOG*/[]', json.dumps(_CL, ensure_ascii=False))
 
 # отметка сборки: по ней настольная версия отличает обновление от установленной страницы
 import datetime, hashlib, zipfile
-BUILD_ID = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d.%H%M')
+# Отметка одна на весь выпуск: её задаёт план-задание GitHub (VNMAP_BUILD_ID) и передаёт страницам во всех заданиях (архив обновления,
+# Windows, Linux, macOS), иначе у одной и той же версии выходили разные отметки. Без переменной (сборка на своём компьютере): по часам.
+BUILD_ID = os.environ.get('VNMAP_BUILD_ID', '').strip() or datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d.%H%M')
+if not re.fullmatch(r'\d{8}\.\d{4}', BUILD_ID):
+    print('ОШИБКА: отметка сборки (VNMAP_BUILD_ID) должна быть вида ГГГГММДД.ЧЧММ, а не', repr(BUILD_ID), file=sys.stderr); sys.exit(1)
 # Версия для людей: <линия оболочки>.<номер обновления>, например 1.2.24. Хранится в version.json (номер повышается с каждым выпущенным обновлением).
 _V = json.load(open(os.path.join(ROOT, 'version.json'), encoding='utf-8'))
 APP_VERSION = f"{_V['line']}.{_V['update']}"

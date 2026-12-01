@@ -33,6 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       build: ${{ steps.v.outputs.build }}
+      buildid: ${{ steps.v.outputs.buildid }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -42,6 +43,9 @@ jobs:
         run: |
           VERSION=$(python3 -c "import json; v=json.load(open('version.json')); print(v['line']+'.'+str(v['update']))")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # одна отметка сборки на весь выпуск: её получают страница обновления и установщики всех систем (раньше каждое задание ставило свою по часам)
+          BUILDID=$(date -u +%Y%m%d.%H%M)
+          echo "buildid=$BUILDID" >> "$GITHUB_OUTPUT"; echo "Отметка сборки $BUILDID"
           if [ "$FORCE" = "true" ] || ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "build=true" >> "$GITHUB_OUTPUT"; echo "Собираем v$VERSION"
           else
@@ -58,7 +62,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Собрать страницу
-        env: { PYTHONUTF8: '1' }
+        env: { PYTHONUTF8: '1', VNMAP_BUILD_ID: '${{ needs.plan.outputs.buildid }}' }
         run: |
           python build.py
           ls -la dist
@@ -85,7 +89,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Собрать страницу для оболочки
-        env: { PYTHONUTF8: '1' }
+        env: { PYTHONUTF8: '1', VNMAP_BUILD_ID: '${{ needs.plan.outputs.buildid }}' }
         run: python build.py
       - name: Ключ Google (необязательно)
         shell: bash
@@ -104,9 +108,10 @@ jobs:
             macos-latest)   npx electron-builder --mac --x64 --arm64 --publish never ;;
           esac
           ls -la release
-      - name: Проверка пакета (все файлы оболочки внутри app.asar)
+      - name: Проверка пакета (все файлы оболочки внутри app.asar, отметка сборки та же, что у архива обновления)
         working-directory: desktop
         shell: bash
+        env: { VNMAP_BUILD_ID: '${{ needs.plan.outputs.buildid }}' }
         run: node tools/checkpkg.js release
       - uses: actions/upload-artifact@v4
         with:
