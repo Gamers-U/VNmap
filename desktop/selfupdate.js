@@ -27,6 +27,16 @@ function cmpVer(a, b) {
 /** «Линия» оболочки — первые два числа (1.3). Новая линия = новая оболочка; внутри линии обновляется только страница. */
 const lineOf = v => { const p = parseVer(v); return p ? p[0] + '.' + p[1] : ''; };
 
+/** Ответ GitHub «лимит запросов исчерпан»: { reset (мс от 1970, 0 если неизвестно) } или null. Заголовки: x-ratelimit-remaining/-reset, retry-after. */
+function rateLimited(res) {
+  if (!res || (res.status !== 403 && res.status !== 429)) return null;
+  const h = n => { try { return res.headers && res.headers.get ? res.headers.get(n) : null; } catch (e) { return null; } };
+  const rem = h('x-ratelimit-remaining'), ra = +h('retry-after') || 0, rs = +h('x-ratelimit-reset') || 0;
+  if (rem !== '0' && !ra && res.status !== 429) return null;
+  const reset = rs > 1e9 ? rs * 1000 : ra ? Date.now() + ra * 1000 : 0;
+  return { reset: reset > Date.now() && reset < Date.now() + 36e5 * 6 ? reset : 0 };
+}
+
 /** Какой файл выпуска подходит этой системе: { name, mode } или null. mode: installer | appimage | portable | dmg | manual */
 function pickAssetName(platform, arch, env) {
   env = env || {};
@@ -55,7 +65,11 @@ class ShellUpdater {
     try {
       const res = await this.fetch(url, { signal: ac.signal, redirect: 'follow', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VNMap', 'Cache-Control': 'no-cache' }, cache: 'no-store' });
       if (res.status === 404) throw new Error('su-norelease');
-      if (!res.ok) throw new Error('su-http');
+      if (!res.ok) {
+        const rate = rateLimited(res);       // 403/429 с исчерпанным лимитом: без входа GitHub даёт 60 запросов в час с одного адреса
+        if (rate) throw new Error('su-rate' + (rate.reset ? ':' + Math.floor(rate.reset / 1000) : ''));
+        throw new Error('su-http');
+      }
       return await res.json();
     } catch (e) { if (e && e.name === 'AbortError') throw new Error('su-timeout'); if (e && /^su-/.test(e.message)) throw e; throw new Error('su-net'); } finally { clearTimeout(tm); }
   }
@@ -148,4 +162,4 @@ class ShellUpdater {
   }
 }
 
-module.exports = { ShellUpdater, pickAssetName, parseVer, cmpVer, lineOf };
+module.exports = { ShellUpdater, pickAssetName, parseVer, cmpVer, lineOf, rateLimited };

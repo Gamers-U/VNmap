@@ -121,6 +121,12 @@ function satOnMsg(m) {
   if (m.k === 'show') { if (SAT.tool && SAT.ready) satShowTool(m.init); return; }
   if (m.k === 'cmd') { satCommand(m); return; }
 }
+/** Перед обновлением страницы: закрыть вынесенные окна (они остались бы на старом коде). При закрытии они отдают главному окну свои
+    правки, поэтому вызывать надо ДО сохранения проекта. Оболочка без этой возможности: ничего не делаем. Возвращает число закрытых окон. */
+async function satCloseForUpdate() {
+  if (!satApi() || SAT.tool || typeof DESK.sat.closeAll !== 'function') return 0;
+  try { return (await DESK.sat.closeAll()) | 0; } catch (e) { return 0; }
+}
 /** Команды между окнами: показать блок на карте, вернуть инструмент в главное окно. */
 function satCommand(m) {
   if (!m || SAT.tool) return;                                       // исполняет только главное окно

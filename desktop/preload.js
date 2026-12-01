@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('vnDesktop', {
     open: (tool, init) => call('desk:sat:open', String(tool || ''), init || null),
     send: msg => ipcRenderer.send('desk:sat:msg', msg),
     focusMain: () => ipcRenderer.send('desk:sat:focusMain'),
+    closeAll: () => call('desk:sat:closeAll'),         // закрыть вынесенные окна и дождаться (перед обновлением страницы)
     onMsg: fn => sub(listeners.sat, fn),
     tool: ((process.argv.find(a => a.startsWith('--vn-sat=')) || '').slice(9)) || '',
     tools: ['texted', 'code', 'ide', 'player', 'node'],      // какие инструменты оболочка умеет выносить (страница по этому списку решает, показывать ли кнопку)
@@ -56,6 +57,7 @@ contextBridge.exposeInMainWorld('vnDesktop', {
     fromUrl: (url, sha) => call('upd:fromUrl', url, sha || ''),
     apply: token => call('upd:apply', token),
     reset: () => call('upd:reset'),
+    rollback: () => call('upd:rollback'),               // вернуться на прошлое рабочее обновление (1.7.41)
   },
   pathForFile: f => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
   gd: {

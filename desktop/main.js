@@ -7,7 +7,7 @@ const { GDrive } = require('./gdrive');
 const { Updater, stage: stageUpdate, compareBuild, sha256 } = require('./updater');
 const { MANIFEST, cleanRel, exists, pruneEmptyDirs, writeBuildFiles } = require('./buildwrite');
 const { RenpyHost } = require('./renpy');
-const { ShellUpdater } = require('./selfupdate');
+const { ShellUpdater, rateLimited } = require('./selfupdate');
 const { Notifier } = require('./notify');
 const { AiHub } = require('./ai');
 const { GhLogin } = require('./ghlogin');
@@ -30,7 +30,7 @@ const DEV = process.argv.includes('--dev');
 const FRAMELESS = process.platform !== 'darwin' && !process.env.VN_NATIVE_FRAME;
 const WINBAR_H = 15;
 const CHROME_DEF = { dark: { color: '#343439', symbolColor: '#a4a4ac' }, light: { color: '#f0f0f5', symbolColor: '#6a6a72' } };
-const BRIDGE = 12;                     // версия «моста» оболочки: страница может потребовать не меньше (data-needs в её отметке сборки)
+const BRIDGE = 13;                     // версия «моста» оболочки: страница может потребовать не меньше (data-needs в её отметке сборки)
 const RECENT_MAX = 12;
 
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
@@ -88,6 +88,7 @@ const STR = {
       'no-stamp': 'Это не страница «Карты новеллы»: в ней нет отметки сборки.', 'hash-mismatch': 'Контрольная сумма не совпала: файл повреждён или изменён.',
       'needs-shell': 'Для этого обновления нужна более новая оболочка программы. Один раз переустановите программу.', 'bad-url': 'Нужна ссылка, которая начинается с https://',
       'http-fail': 'Не удалось скачать файл', 'too-big': 'Файл слишком большой.', 'gh-no-asset': 'В последнем выпуске на GitHub нет файла vnmap-update-….zip.', 'no-staged': 'Сначала выберите файл обновления.', 'timeout': 'Сервер слишком долго не отвечает.',
+      'rate-limit': 'GitHub временно ограничил число запросов с вашего адреса (без входа в GitHub их 60 в час). Повторите {0} или войдите в GitHub в «Настройках».', 'no-prev': 'Предыдущего обновления нет: вернуться некуда.',
     },
   },
   en: {
@@ -120,6 +121,7 @@ const STR = {
       'no-stamp': 'This is not a Story Map page: it has no build stamp.', 'hash-mismatch': 'Checksum mismatch: the file is damaged or was changed.',
       'needs-shell': 'This update needs a newer app shell. Reinstall the app once.', 'bad-url': 'The link must start with https://',
       'http-fail': 'Could not download the file', 'too-big': 'The file is too large.', 'gh-no-asset': 'The latest GitHub release has no vnmap-update-….zip file.', 'no-staged': 'Choose an update file first.', 'timeout': 'The server takes too long to answer.',
+      'rate-limit': 'GitHub has temporarily limited requests from your address (60 an hour without signing in to GitHub). Try again {0} or sign in to GitHub in Settings.', 'no-prev': 'There is no previous update to go back to.',
     },
   },
 };
@@ -230,18 +232,67 @@ const GH_LOGIN_BASE = (() => { const m = DEV && process.env.VNMAP_GITHUB_MOCK; r
 /* ---------- обновление страницы программы ---------- */
 const MAX_DOWNLOAD = 120 * 1048576;
 const updMsg = code => (T().updErr && T().updErr[code]) || code;
-function updFail(e) { const err = new Error(updMsg(e && e.message)); err.code = e && e.message; return err; }
-function stageResult(cand, source) {
+function updFail(e) {
+  const code = e && e.message; let msg = updMsg(code);
+  if (code === 'rate-limit') {          // «после 14:35» (если GitHub сказал когда) или «позже»
+    const ru = lang === 'ru'; let when = ru ? 'позже' : 'later';
+    if (e.reset) { const d = new Date(e.reset); when = (ru ? 'после ' : 'after ') + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+    msg = msg.replace('{0}', when);
+  }
+  const err = new Error(msg); err.code = code; return err;
+}
+function stageResult(cand, source, verified) {
   const token = crypto.randomBytes(12).toString('hex');
   staged = { token, cand, source, at: Date.now() };
   const act = updater.active(), bun = updater.bundled(), cur = (act && act.build) || (bun && bun.build) || '';
-  return { token, build: cand.build, version: cand.version, size: cand.size, sha256: cand.sha256, source, cmp: cur ? compareBuild(cand.build, cur) : 1, needs: cand.needs, needsShell: cand.needs > BRIDGE };
+  return { token, build: cand.build, version: cand.version, size: cand.size, sha256: cand.sha256, source, cmp: cur ? compareBuild(cand.build, cur) : 1, needs: cand.needs, needsShell: cand.needs > BRIDGE, verified: !!verified };
+}
+/* ---------- страж запуска новой страницы (1.7.41) ----------
+   Раньше не запустившееся обновление убиралось только при следующем запуске программы, а до тех пор окно оставалось пустым.
+   Теперь после установки обновления оболочка ждёт, что страница откликнется (desk:ready). Не откликнулась за 20 секунд, упала
+   или не загрузилась — сама возвращает прошлое рабочее обновление (если нет, встроенную страницу) и перезагружает окно. */
+const BOOT_WATCH_MS = (() => { const v = DEV ? +process.env.VNMAP_BOOT_WATCH_MS : 0; return v >= 300 && v <= 120000 ? v : 20000; })();
+let bootWatch = null;
+function disarmBootWatch() {
+  if (!bootWatch) return;
+  clearTimeout(bootWatch.timer);
+  try { bootWatch.off(); } catch (e) { /* окно уже закрыто */ }
+  bootWatch = null;
+}
+function armBootWatch(build) {
+  disarmBootWatch();
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents;
+  const fire = why => { if (bootWatch && bootWatch.build === build && !rendererReady) autoRollback(why); };
+  const onGone = () => fire('gone');
+  const onFail = (e, code, desc, url, isMain) => { if (isMain && code !== -3) fire('load'); };   // -3 — отмена загрузки при перезагрузке: не ошибка
+  wc.on('render-process-gone', onGone); wc.on('did-fail-load', onFail);
+  bootWatch = { build, timer: setTimeout(() => fire('timeout'), BOOT_WATCH_MS), off: () => { wc.removeListener('render-process-gone', onGone); wc.removeListener('did-fail-load', onFail); } };
+}
+async function autoRollback(why) {
+  const w = bootWatch; disarmBootWatch();
+  if (!w || rendererReady) return;
+  let r = null; try { r = await updater.failActive(); } catch (e) { /* ниже всё равно перезагрузимся */ }
+  overrideDir = updater.activeDir();
+  bootNotice = { rolledBack: w.build, version: r && r.version || '', to: r && r.to || null, auto: true, why };
+  try { await sat.closeAllAsync(); } catch (e) { /* окон нет */ }
+  if (win && !win.isDestroyed()) { rendererReady = false; win.webContents.reloadIgnoringCache(); }
+}
+/** Перезагрузить главное окно (после обновления, отката, возврата на встроенную). build: если задан, стережём запуск этой страницы. */
+function reloadPage(build) {
+  setTimeout(() => {
+    if (!win || win.isDestroyed()) return;
+    rendererReady = false;
+    if (build) armBootWatch(build); else disarmBootWatch();
+    win.webContents.reloadIgnoringCache();
+  }, 150);
 }
 async function fetchLimited(url, limit) {
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 90000);
   try {
     const res = await net.fetch(url, { signal: ac.signal, redirect: 'follow', cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });   // GitHub разрешает кэшировать сведения о выпуске на минуту: после публикации нужна свежая версия
     const fin = (() => { try { return new URL(res.url || url); } catch (e) { return null; } })();
+    if (!res.ok) { const rl = rateLimited(res); if (rl) { const er = new Error('rate-limit'); er.reset = rl.reset; throw er; } }     // лимит GitHub: скажем об этом прямо
     if (!res.ok || !fin || !(fin.protocol === 'https:' || (DEV && fin.protocol === 'http:' && fin.hostname === '127.0.0.1'))) throw new Error('http-fail');
     const len = +res.headers.get('content-length') || 0; if (len > limit) throw new Error('too-big');
     const chunks = []; let got = 0; const rd = res.body.getReader();
@@ -254,14 +305,17 @@ async function downloadUpdate(url, expect) {
   const devHttp = DEV && u.protocol === 'http:' && u.hostname === '127.0.0.1';
   if (u.protocol !== 'https:' && !devHttp) throw new Error('bad-url');
   const gh = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(u.href);
+  let digest = '';                       // SHA-256 файла из сведений о выпуске на GitHub: сверяем скачанное с ней (как у оболочки)
   if (gh) {
     const info = JSON.parse((await fetchLimited(`${GH_BASE}/repos/${gh[1]}/${gh[2]}/releases/latest`, 4 * 1048576)).toString('utf8'));
     const a = (info.assets || []).find(x => /^vnmap-update.*\.(zip|html)$/i.test(x.name || ''));
     if (!a || !(/^https:\/\//.test(a.browser_download_url || '') || (DEV && /^http:\/\/127\.0\.0\.1:\d+\//.test(a.browser_download_url || '')))) throw new Error('gh-no-asset');
+    const dm = /^sha256:([0-9a-f]{64})$/i.exec(String(a.digest || '')); digest = dm ? dm[1].toLowerCase() : '';
     u = new URL(a.browser_download_url);
   }
   if (GH_BASE !== 'https://api.github.com' && u.host === 'raw.githubusercontent.com') u = new URL(GH_BASE + '/raw' + u.pathname);   // только автотесты
   let buf = await fetchLimited(u.href, MAX_DOWNLOAD);
+  if (digest && sha256(buf) !== digest) throw new Error('hash-mismatch');
   if (buf[0] === 0x7b) {   // «{» — это файл-указатель: { "url": "...zip", "sha256": "..." }
     let m; try { m = JSON.parse(buf.toString('utf8')); } catch (e) { throw new Error('not-html'); }
     const t2 = new URL(String(m.url || ''), u);
@@ -271,7 +325,7 @@ async function downloadUpdate(url, expect) {
   }
   expect = String(expect || '').trim().toLowerCase();
   if (expect && sha256(buf) !== expect) throw new Error('hash-mismatch');
-  return { buf, name: path.basename(u.pathname) || 'update', host: u.host };
+  return { buf, name: path.basename(u.pathname) || 'update', host: u.host, verified: !!digest };
 }
 
 /* ---------- GitHub: запросы к API и токен доступа ----------
@@ -464,6 +518,7 @@ function registerIpc() {
     const launcher = launcherPending && !o; launcherPending = false;
     const notice = bootNotice; bootNotice = null;
     updater.markBooted();                 // страница дошла до связи с оболочкой: установленное обновление считается рабочим
+    disarmBootWatch();
     return { platform: process.platform, version: app.getVersion(), bridge: BRIDGE, open: o, path: projectPath, launcher, notice };
   });
 
@@ -472,7 +527,7 @@ function registerIpc() {
   handle('desk:recentClear', async () => { recentSave([]); return []; });
 
   /* обновление страницы: файл или ссылка → проверка → подтверждение страницей → установка и перезагрузка */
-  handle('upd:info', async () => ({ ...updater.info(), shell: app.getVersion(), electron: process.versions.electron, url: lastUpdateUrl }));
+  handle('upd:info', async () => ({ ...updater.info(), prev: updater.prevInfo(), shell: app.getVersion(), electron: process.versions.electron, url: lastUpdateUrl }));
   handle('upd:pickFile', async () => {
     const r = await dialog.showOpenDialog(win, { title: T().updTitle, defaultPath: lastDir || app.getPath('downloads'), properties: ['openFile'], filters: [{ name: T().updFilter, extensions: ['zip', 'html', 'htm'] }, ...filtersFor(['all'])] });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -487,7 +542,7 @@ function registerIpc() {
       const d = await downloadUpdate(url, expect);
       const cand = stageUpdate(d.buf, d.name);
       lastUpdateUrl = String(url).trim().slice(0, 400); saveWinSettings();
-      return stageResult(cand, d.host + '/' + d.name);
+      return stageResult(cand, d.host + '/' + d.name, d.verified);
     } catch (e2) { throw updFail(e2); }
   });
   handle('upd:apply', async (e, token) => {
@@ -496,13 +551,23 @@ function registerIpc() {
     try { await updater.install(st.cand, st.source); } catch (err) { throw updFail(err); }
     overrideDir = updater.activeDir(); bootNotice = { updated: st.cand.build, version: st.cand.version };
     saveWinSettings();
-    setTimeout(() => { if (win && !win.isDestroyed()) { rendererReady = false; win.webContents.reloadIgnoringCache(); } }, 150);
+    try { await sat.closeAllAsync(); } catch (e) { /* окон нет */ }      // вынесенные окна остались бы на старом коде
+    reloadPage(st.cand.build);                                           // и стережём: новая страница должна отозваться
     return true;
   });
   handle('upd:reset', async () => {
     await updater.reset(); overrideDir = null; bootNotice = { reset: true };
-    setTimeout(() => { if (win && !win.isDestroyed()) { rendererReady = false; win.webContents.reloadIgnoringCache(); } }, 150);
+    try { await sat.closeAllAsync(); } catch (e) { /* окон нет */ }
+    reloadPage();
     return true;
+  });
+  /* вернуться на прошлое рабочее обновление (оно уже запускалось у этого человека, поэтому стража не нужно) */
+  handle('upd:rollback', async () => {
+    let to; try { to = await updater.rollbackToPrev(); } catch (err) { throw updFail(err); }
+    overrideDir = updater.activeDir(); bootNotice = { back: to.build, version: to.version };
+    try { await sat.closeAllAsync(); } catch (e) { /* окон нет */ }
+    reloadPage();
+    return { build: to.build, version: to.version };
   });
 
   /* GitHub */
@@ -862,7 +927,7 @@ function createWindow() {
     } else if (r.response === 1) { forceClose = true; closing = false; win.close(); }
     else closing = false;
   });
-  win.on('closed', () => { win = null; rendererReady = false; sat.closeAll(); if (nt) nt.sendFarewell(); });             // «проект закрыт»: уходит из оболочки, страница уже не нужна
+  win.on('closed', () => { disarmBootWatch(); win = null; rendererReady = false; sat.closeAll(); if (nt) nt.sendFarewell(); });             // «проект закрыт»: уходит из оболочки, страница уже не нужна
   win.loadURL(`${SCHEME}://${HOST}/index.html`);
 }
 

@@ -41,6 +41,8 @@ Object.assign(D, {
   'su.e.su-net': ['Нет связи с GitHub. Проверьте интернет.', 'Cannot reach GitHub. Check your internet.'],
   'su.e.su-http': ['GitHub не отдал файл. Попробуйте позже.', 'GitHub did not return the file. Try again later.'],
   'su.e.su-timeout': ['GitHub долго не отвечает. Попробуйте позже.', 'GitHub is not answering. Try again later.'],
+  'su.e.su-rate': ['GitHub временно ограничил число запросов с вашего адреса (без входа в GitHub их 60 в час). Повторите {0} или войдите в GitHub в «Настройках».', 'GitHub has temporarily limited requests from your address (60 an hour without signing in to GitHub). Try again {0} or sign in to GitHub in Settings.'],
+  'su.rate.after': ['после {0}', 'after {0}'], 'su.rate.later': ['позже', 'later'],
   'su.e.su-norelease': ['В репозитории нет выпусков.', 'The repository has no releases.'],
   'su.e.su-noasset': ['В последнем выпуске нет файла для вашей системы.', 'The latest release has no file for your system.'],
   'su.e.su-hash': ['Контрольная сумма не сошлась: файл повреждён или подменён. Установка отменена.', 'The checksum does not match: the file is damaged or was replaced. Installation cancelled.'],
@@ -63,6 +65,8 @@ const suNew = c => !!c && !!(c.newLine || (c.newer && shellStale(c.current)));
 
 const suErr = e => {
   const m = String((e && e.message) || e || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const r = /^su-rate(?::(\d{9,11}))?$/.exec(m);                  // лимит запросов GitHub: «su-rate» или «su-rate:<секунды от 1970, когда снимется>»
+  if (r) return t('su.e.su-rate', r[1] ? t('su.rate.after', new Date(+r[1] * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : t('su.rate.later'));
   return D['su.e.' + m] ? t('su.e.' + m) : m;
 };
 
@@ -178,7 +182,7 @@ async function updGoRun(st, guard, render) {
     /* закрыть программу и поставить установщик — спрашиваем, если человек не видел описания этого обновления перед нажатием */
     if (p.shAuto && st.seen !== r.su.latest && !(await confirmDlg({ title: t('upd.su.ask', r.su.latest), text: t('upd.su.ask.t'), ok: t('upd.su.ask.ok') }))) return;
     /* всё несохранённое записываем до закрытия или перезагрузки окна */
-    const flush = async () => { if (DS.path && DS.dirty) await deskSave({ silent: true }); flushHistory(); saveNow(); };
+    const flush = async () => { await satCloseForUpdate(); if (DS.path && DS.dirty) await deskSave({ silent: true }); flushHistory(); saveNow(); };      // окна второго монитора сначала: их правки уходят в проект
     let file = '';
     if (p.shAuto || p.shFile) {
       st.stage = t('upd.st.shell'); st.suProg = { got: 0, total: r.su.size || 0 };

@@ -84,6 +84,18 @@ module.exports = function createSat(env) {
   }
 
   function closeAll() { for (const w of [...wins.values()]) if (alive(w)) w.close(); }
+  /** Закрыть все вынесенные окна и дождаться, пока они закроются (до 1,5 с): при закрытии они отдают главному окну свои правки.
+      Нужно перед обновлением страницы: эти окна иначе остались бы на старом коде. Возвращает число закрытых окон. */
+  function closeAllAsync() {
+    const list = [...wins.values()].filter(alive);
+    if (!list.length) return Promise.resolve(0);
+    return new Promise(res => {
+      let left = list.length, fin = false;
+      const done = () => { if (fin) return; fin = true; clearTimeout(tm); setTimeout(() => res(list.length), 150); };
+      const tm = setTimeout(done, 1500);
+      for (const w of list) { w.once('closed', () => { if (--left <= 0) done(); }); try { w.close(); } catch (e) { if (--left <= 0) done(); } }
+    });
+  }
 
   function registerIpc() {
     ipcMain.handle('desk:sat:me', e => {
@@ -94,6 +106,11 @@ module.exports = function createSat(env) {
     ipcMain.handle('desk:sat:open', (e, tool, init) => {
       if (!trusted(e)) throw new Error('untrusted');
       return open(String(tool || ''), init && typeof init === 'object' ? init : null);
+    });
+    ipcMain.handle('desk:sat:closeAll', e => {
+      if (!trusted(e)) throw new Error('untrusted');
+      if (keyOf(e.sender) !== 'main') return 0;                       // командовать может только главное окно
+      return closeAllAsync();
     });
     ipcMain.on('desk:sat:focusMain', e => {
       if (!trusted(e)) return;
@@ -111,5 +128,5 @@ module.exports = function createSat(env) {
     });
   }
 
-  return { open, closeAll, registerIpc, tools: TOOLS, keyOf, count: () => [...wins.values()].filter(alive).length };
+  return { open, closeAll, closeAllAsync, registerIpc, tools: TOOLS, keyOf, count: () => [...wins.values()].filter(alive).length };
 };

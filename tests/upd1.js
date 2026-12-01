@@ -102,6 +102,72 @@ function makeZip(entries, o) {
   ok((await rejects(() => up.install(Object.assign(U.stage(html('20261201.1500', '1.7.42', 99), 'd.html'), {}), 's'))) === 'needs-shell', 'страница требует более новый мост, чем у оболочки: отказ');
   ok((await rejects(() => up.install(null, 's'))) === 'no-candidate', 'установка без кандидата: отказ');
 
+  {
+  console.log('— запасное обновление и откат (1.7.41)');
+  const bundled4 = tmp(), data4 = tmp();
+  fs.writeFileSync(path.join(bundled4, 'index.html'), html('20261130.2357', '1.7.38', 1));
+  const u4 = new U.Updater({ bundledDir: bundled4, userData: data4, bridge: 13, shellVersion: '1.7.41' });
+  const prevDir4 = path.join(data4, 'app-update.prev');
+  ok(u4.prevInfo() === null && (await rejects(() => u4.rollbackToPrev())) === 'no-prev', 'запасного обновления нет: вернуться некуда');
+  await u4.install(U.stage(html('20261201.1200', '1.7.39', 1), 'a.html'), 'a');
+  ok(u4.prevInfo() === null && !fs.existsSync(prevDir4), 'первое обновление ставится поверх встроенной: запасного нет');
+  u4.markBooted();
+  await u4.install(U.stage(html('20261201.1300', '1.7.40', 1), 'b.html'), 'b');
+  let pv = u4.prevInfo();
+  ok(pv && pv.build === '20261201.1200' && pv.version === '1.7.39' && u4.active().build === '20261201.1300' && u4.active().booted === false, 'второе обновление: прошлое рабочее стало запасным, новое ещё не проверено', [pv, u4.active()]);
+  ok(fs.existsSync(path.join(prevDir4, 'index.html')) && !fs.existsSync(path.join(data4, 'app-update.old')) && !fs.readdirSync(data4).some(n => /\.new-/.test(n)), 'в папке данных: запасная страница есть, временных папок нет');
+  await u4.install(U.stage(html('20261201.1400', '1.7.41', 1), 'c.html'), 'c');
+  ok(u4.active().build === '20261201.1400' && u4.prevInfo() && u4.prevInfo().build === '20261201.1300' ? false : true, 'не запустившееся обновление запасным не становится: запасное остаётся прежним', [u4.prevInfo(), u4.active()]);
+  ok(u4.prevInfo().build === '20261201.1200', 'запасное по-прежнему версия 1.7.39 (рабочая)', u4.prevInfo());
+  const bad = await u4.failActive();
+  ok(bad && bad.build === '20261201.1400' && bad.to && bad.to.build === '20261201.1200' && u4.active().build === '20261201.1200' && u4.active().booted === true && u4.prevInfo() === null, 'не запустилось в этом сеансе: вернулось запасное, оно отмечено рабочим, запасного больше нет', [bad, u4.active()]);
+  ok((await u4.failActive()) !== null && u4.active() === null, 'и если запасного нет, возвращается встроенная страница');
+  ok((await u4.failActive()) === null, 'нечего возвращать: null');
+
+  await u4.install(U.stage(html('20261201.1200', '1.7.39', 1), 'a.html'), 'a'); u4.markBooted();
+  await u4.install(U.stage(html('20261201.1300', '1.7.40', 1), 'b.html'), 'b'); u4.markBooted();
+  const back = await u4.rollbackToPrev();
+  ok(back.build === '20261201.1200' && u4.active().build === '20261201.1200' && u4.active().booted === true && u4.prevInfo() === null && !fs.existsSync(prevDir4), 'кнопка «Вернуться»: рабочей стала предыдущая, плохая удалена, запасная папка пуста', back);
+  ok(u4.checkBoot() === null && u4.active().build === '20261201.1200', 'после возврата при запуске ничего не откатывается');
+
+  await u4.install(U.stage(html('20261201.1300', '1.7.40', 1), 'b.html'), 'b'); u4.markBooted();
+  await u4.install(U.stage(html('20261201.1400', '1.7.41', 1), 'c.html'), 'c');
+  const cb = u4.checkBoot();
+  ok(cb && cb.rolledBack === '20261201.1400' && cb.to && cb.to.build === '20261201.1300' && u4.active().build === '20261201.1300' && u4.active().booted === true, 'при запуске: не запустившееся обновление заменено запасным, а не встроенной', cb);
+  const cb2 = (await u4.install(U.stage(html('20261201.1500', '1.7.42', 1), 'd.html'), 'd'), u4.checkBoot());
+  ok(cb2 && cb2.rolledBack === '20261201.1500' && u4.active().build === '20261201.1300', 'ещё одно неудачное обновление: снова возвращается прежняя рабочая страница');
+  await u4.install(U.stage(html('20261201.1400', '1.7.41', 1), 'c.html'), 'c'); u4.markBooted();
+  await u4.reset();
+  ok(u4.active() === null && u4.prevInfo() === null && !fs.existsSync(prevDir4), 'возврат на встроенную убирает и обновление, и запасное');
+
+  console.log('— запасное обновление: когда оно не годится');
+  const bundled5 = tmp(), data5 = tmp();
+  fs.writeFileSync(path.join(bundled5, 'index.html'), html('20261201.1500', '1.7.42', 1));
+  const u5 = new U.Updater({ bundledDir: bundled5, userData: data5, bridge: 13, shellVersion: '1.7.42' });
+  await u5.install(U.stage(html('20261201.1600', '1.7.43', 1), 'x.html'), 'x'); u5.markBooted();
+  await u5.install(U.stage(html('20261201.1700', '1.7.44', 1), 'y.html'), 'y');
+  ok(u5.prevInfo() && u5.prevInfo().build === '20261201.1600', 'запасное новее встроенной страницы: годится');
+  const u5b = new U.Updater({ bundledDir: bundled4, userData: data5, bridge: 13, shellVersion: '1.7.42' });   // встроенная теперь 20261130.2357, всё новее
+  ok(u5b.prevInfo() && u5b.prevInfo().build === '20261201.1600', 'то же при другой встроенной, которая старее');
+  const bundled6 = tmp(); fs.writeFileSync(path.join(bundled6, 'index.html'), html('20261201.1600', '1.7.43', 1));
+  const u5c = new U.Updater({ bundledDir: bundled6, userData: data5, bridge: 13, shellVersion: '1.7.42' });
+  ok(u5c.prevInfo() === null, 'встроенная страница той же сборки, что запасное: запасное не нужно (встроенная и так такая же)');
+  const u5d = new U.Updater({ bundledDir: bundled5, userData: data5, bridge: 1, shellVersion: '1.7.42' });
+  fs.writeFileSync(path.join(data5, 'app-update.prev', 'index.html'), html('20261201.1600', '1.7.43', 9));
+  ok(u5d.prevInfo() === null && (await rejects(() => u5d.rollbackToPrev())) === 'no-prev', 'запасное требует мост новее, чем у оболочки: не годится, откат отказывает');
+  fs.writeFileSync(path.join(data5, 'app-update.prev', 'index.html'), Buffer.from('это не страница'));
+  ok(u5.prevInfo() === null, 'в запасной папке мусор вместо страницы: не годится');
+  const u7dir = tmp();
+  const u7 = new U.Updater({ bundledDir: bundled5, userData: u7dir, bridge: 13, shellVersion: '1.7.41' });
+  await u7.install(U.stage(html('20261201.1600', '1.7.43', 1), 'x.html'), 'x'); u7.markBooted();
+  await u7.install(U.stage(html('20261201.1700', '1.7.44', 1), 'y.html'), 'y'); u7.markBooted();
+  const u7n = new U.Updater({ bundledDir: bundled5, userData: u7dir, bridge: 13, shellVersion: '1.7.45' });      // оболочка сменилась, встроенная 1.7.42
+  ok(u7n.supersededByBundled() === false, 'после смены оболочки обновление новее встроенной страницы остаётся');
+  fs.writeFileSync(path.join(bundled5, 'index.html'), html('20261201.1800', '1.7.45', 1));
+  ok(u7n.dropSuperseded() === true && u7n.active() === null && !fs.existsSync(path.join(u7dir, 'app-update.prev')), 'новая оболочка принесла страницу не старее: убираются и обновление, и запасное');
+
+  }
+
   console.log('— новая оболочка и старое обновление страницы');
   const data2 = tmp();
   const upOld = new U.Updater({ bundledDir: bundled, userData: data2, bridge: 12, shellVersion: '1.7.30' });
@@ -156,6 +222,27 @@ function makeZip(entries, o) {
   ok((await rejects(() => mk(jsonRes({}, 500)).check())) === 'su-http', 'GitHub ответил ошибкой: su-http');
   ok((await rejects(() => mk(async () => { throw new Error('ENOTFOUND'); }).check())) === 'su-net', 'нет сети: su-net');
   ok((await rejects(() => mk(async () => { const e = new Error('x'); e.name = 'AbortError'; throw e; }).check())) === 'su-timeout', 'долгое молчание: su-timeout');
+
+  {
+  console.log('— лимит запросов GitHub');
+  const hdr = o => ({ get: k => (o[String(k).toLowerCase()] === undefined ? null : String(o[String(k).toLowerCase()])) });
+  const soon = Math.floor(Date.now() / 1000) + 1800;
+  const r403 = SU.rateLimited({ status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': soon }) });
+  ok(r403 && Math.abs(r403.reset - soon * 1000) < 1000, 'ответ 403 с исчерпанным лимитом узнаётся, время снятия берётся из заголовка', r403);
+  ok(SU.rateLimited({ status: 403, headers: hdr({ 'x-ratelimit-remaining': '12' }) }) === null, '403 без исчерпанного лимита (нет доступа и т. п.): не лимит');
+  ok(SU.rateLimited({ status: 500, headers: hdr({ 'x-ratelimit-remaining': '0' }) }) === null && SU.rateLimited({ status: 404, headers: hdr({}) }) === null, 'другие коды: не лимит');
+  const r429 = SU.rateLimited({ status: 429, headers: hdr({ 'retry-after': '120' }) });
+  ok(r429 && r429.reset > Date.now() + 100e3 && r429.reset < Date.now() + 140e3, '429 с Retry-After: время снятия через 2 минуты', r429);
+  ok(SU.rateLimited({ status: 429, headers: hdr({}) }).reset === 0, '429 без подсказки о времени: лимит есть, времени нет');
+  ok(SU.rateLimited({ status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': 5 }) }).reset === 0, 'нелепое время снятия отбрасывается');
+  const limRes = async () => ({ status: 403, ok: false, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': soon }), json: async () => ({}) });
+  const sl = mk(limRes);
+  const le = await rejects(() => sl.check());
+  ok(le === 'su-rate:' + soon, 'проверка оболочки при лимите: ошибка su-rate со временем снятия', le);
+  const le2 = await rejects(() => mk(async () => ({ status: 403, ok: false, headers: hdr({ 'x-ratelimit-remaining': '3' }), json: async () => ({}) })).check());
+  ok(le2 === 'su-http', 'отказ 403 не из-за лимита остаётся обычной ошибкой su-http', le2);
+
+  }
 
   console.log('— оболочка: скачивание с проверкой');
   const dlFetch = (buf, over) => async url => {
