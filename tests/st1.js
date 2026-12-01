@@ -125,6 +125,27 @@ const { launch, ok, done } = require('./lib');
   ok(w.backToast === '', 'после тревоги про 90 % не напоминают про 70 %', w);
   ok(w.throttle === null, 'без «force» проверка не чаще раза в минуту', w);
 
+  console.log('— предел измеряется, а не предполагается');
+  const pr = await ev(() => {
+    const r = {}; localStorage.removeItem('zz.junk');
+    STO_Q = 0; stoInfo(); r.smallQ = STO_Q;                                         // мало занято: не меряем
+    stoInfo(true); r.forcedQ = STO_Q;                                               // по просьбе меряем: тут предел обычный, 5 МБ
+    r.nomQ = stoInfo().quota; r.noProbeLeft = localStorage.getItem('vnmap.probe') === null;
+    r.over = stoProbe(LS_QUOTA * 1.3);                                              // занято больше старых пределов: пробная запись не нужна
+    // подставной браузер с большим пределом: пробная запись проходит
+    const orig = Storage.prototype.setItem, origRm = Storage.prototype.removeItem; let wrote = 0, removed = 0;
+    Storage.prototype.setItem = function (k, v) { if (k === 'vnmap.probe') { wrote = v.length; return; } return orig.call(this, k, v); };
+    Storage.prototype.removeItem = function (k) { if (k === 'vnmap.probe') { removed++; return; } return origRm.call(this, k); };
+    STO_Q = 0; const i = stoInfo(true);
+    Storage.prototype.setItem = orig; Storage.prototype.removeItem = origRm;
+    r.big = { q: i.quota, measured: i.measured, wrote, removed, lv: stoLevel(i.pct), mb: stoMB(i.quota) };
+    STO_Q = 0; return r;
+  });
+  ok(pr.smallQ === 0 && pr.forcedQ === 5242880 && pr.nomQ === 5242880, 'мало занято: не меряем; по просьбе меряем, здесь предел 5 МБ', pr);
+  ok(pr.noProbeLeft, 'пробная запись не остаётся в хранилище');
+  ok(pr.over === 52428800, 'если занято больше старого предела, больший предел ясен без записи', pr.over);
+  ok(pr.big.q === 52428800 && pr.big.measured && pr.big.wrote > 1000000 && pr.big.removed === 1 && pr.big.lv === 'ok' && pr.big.mb === '50', 'браузер пустил пробную запись: предел 50 МБ, проба удалена, тревоги нет', pr.big);
+
   console.log('— «Диагностика»');
   const dg = await ev(async () => {
     const fill = pct => { localStorage.removeItem('zz.junk'); const i = stoInfo(); const want = Math.round(i.quota * pct) - i.total; localStorage.setItem('zz.junk', 'j'.repeat(Math.max(0, want - 'zz.junk'.length))); };

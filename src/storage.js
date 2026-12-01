@@ -1,7 +1,8 @@
 'use strict';
 /* ====== Место в хранилище браузера ======
-   Проект автоматически сохраняется в хранилище браузера или программы (localStorage), а там на всё место общее: примерно 5 МБ
-   (в Chromium 5 242 880 знаков на ключи и значения вместе, измерено). Рядом с проектом лежат настройки, копии несохранённых файлов редактора
+   Проект автоматически сохраняется в хранилище браузера или программы (localStorage), а там на всё место общее: в Firefox, Safari и прежних Chromium
+   5 242 880 знаков на ключи и значения вместе, в новом Chromium (программа для компьютера на Chrome 152) измерено 52 428 800. Поэтому предел не
+   предполагается, а проверяется пробной записью (stoProbe). Рядом с проектом лежат настройки, копии несохранённых файлов редактора
    кода (до 3 МБ), журналы прохождений, счётчики использования, подключения. Раньше, если места не хватало, автосохранение молча
    падало с подписью «Браузер не даёт сохранять данные сайта», хотя причина была другая.
    Теперь: (1) при нехватке места программа сама убирает то, что можно восстановить (копии файлов редактора кода, журналы прохождений,
@@ -23,10 +24,20 @@ Object.assign(D, {
   'dgn.sto.top': ['Больше всего места', 'Takes the most'],
 });
 
-const LS_QUOTA = 5 * 1024 * 1024;                  // знаков на все ключи и значения вместе (измерено в Chromium: 5 242 880)
+const LS_QUOTA = 5 * 1024 * 1024;                  // знаков на все ключи и значения вместе: так в Firefox, Safari и прежних Chromium (5 242 880)
+const LS_QUOTA_BIG = 10 * LS_QUOTA;                // так в новом Chromium (в программе для компьютера на Chrome 152 измерено ровно 52 428 800)
 const STO_WARN = 0.7, STO_BAD = 0.9;
+let STO_Q = 0;                                     // измеренный предел этого браузера (0 — ещё не измеряли)
+/** Предел зависит от браузера и его версии, поэтому его не предполагают, а проверяют: удаётся ли записать больше 5 МБ (пробная запись сразу удаляется). */
+function stoProbe(total) {
+  if (total > LS_QUOTA * 1.2) return LS_QUOTA_BIG;                 // уже занято больше, чем вмещают старые пределы
+  const k = 'vnmap.probe'; let big = false;
+  try { localStorage.setItem(k, 'p'.repeat(Math.max(1000, Math.round(LS_QUOTA * 1.2) - total))); big = true; } catch (e) { big = false; }
+  try { localStorage.removeItem(k); } catch (e) { /* пробная запись не нужна */ }
+  return big ? LS_QUOTA_BIG : LS_QUOTA;
+}
 /** Что занимает место: все ключи этого сайта (место общее), по убыванию. size в знаках (ключ + значение). */
-function stoInfo() {
+function stoInfo(probe) {
   const keys = []; let total = 0, proj = 0;
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -36,7 +47,9 @@ function stoInfo() {
     }
   } catch (e) { /* хранилище закрыто */ }
   keys.sort((a, b) => b.size - a.size);
-  return { total, proj, other: total - proj, quota: LS_QUOTA, pct: total / LS_QUOTA, keys };
+  if (!STO_Q && (probe || total >= LS_QUOTA * 0.5)) STO_Q = stoProbe(total);    // меряем, когда занято немало или когда просят (в «Диагностике»)
+  const quota = STO_Q || LS_QUOTA;
+  return { total, proj, other: total - proj, quota, pct: total / quota, keys, measured: !!STO_Q };
 }
 const stoLevel = pct => (pct >= STO_BAD ? 'bad' : pct >= STO_WARN ? 'warn' : 'ok');
 const stoMB = n => (n / 1048576 >= 10 ? Math.round(n / 1048576) : Math.max(n > 0 ? 1 : 0, Math.round(n / 104857.6)) / 10).toString().replace('.', S && S.lang === 'en' ? '.' : ',');   // не меньше 0,1: «0 МБ» про непустой проект сбивает с толку
@@ -85,7 +98,7 @@ function stoWatch(force) {
 }
 /** Строки для «Диагностики»: сколько занято и что занимает больше всего. */
 function stoDiagRows(row) {
-  const i = stoInfo(), lv = stoLevel(i.pct), rows = [];
+  const i = stoInfo(true), lv = stoLevel(i.pct), rows = [];
   rows.push(row(lv, t('dgn.sto'), t('dgn.sto.v', stoMB(i.total), stoMB(i.quota), Math.round(i.pct * 100), stoMB(i.proj), stoMB(i.other)) + (lv === 'ok' ? '' : t('dgn.sto.warn'))));
   const top = i.keys.slice(0, 3).filter(x => x.size > 20000);
   if (top.length) rows.push(row('info', t('dgn.sto.top'), top.map(x => stoName(x.key) + ' ' + stoMB(x.size) + ' ' + (S && S.lang === 'en' ? 'MB' : 'МБ')).join(', ')));
