@@ -137,11 +137,46 @@ function updRepoNorm(x) {
   return m ? m[1] + '/' + m[2] : '';
 }
 const updRepo = () => (String(S.updRepo || '').trim() ? updRepoNorm(S.updRepo) : updRepoNorm(UPDATE_REPO_DEFAULT));   // пусто — репозиторий по умолчанию; непонятный текст — ошибка, а не молчаливая подмена
-/** Спрашивает GitHub о новой версии. Возвращает кандидата (его можно сразу устанавливать) или бросает ошибку. */
-async function updCheck() {
+/** Сравнение номеров версий «1.7.38» (теги вида «v1.7.38» тоже годятся): 1, 0, -1 или null, если номер непонятен. */
+function updVerCmp(a, b) {
+  const p = v => { const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(v || '').trim()); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
+  const A = p(a), B = p(b);
+  if (!A || !B) return null;
+  for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] > B[i] ? 1 : -1;
+  return 0;
+}
+/** Один запрос к GitHub за описанием последнего выпуска на двоих (страница и оболочка); ответ помнится минуту, сбой не запоминается.
+    Раньше страница и оболочка спрашивали GitHub каждая отдельно, а страница для проверки ещё и скачивала весь архив. */
+const UPD_REL = { at: 0, p: null };
+function updRelease(force) {
+  if (!DESK || !DESK.shellUpdate || typeof DESK.shellUpdate.check !== 'function') return Promise.resolve(null);
+  if (!force && UPD_REL.p && Date.now() - UPD_REL.at < 60000) return UPD_REL.p;
+  const p = Promise.resolve().then(() => DESK.shellUpdate.check());
+  UPD_REL.at = Date.now(); UPD_REL.p = p;
+  p.catch(() => { if (UPD_REL.p === p) UPD_REL.p = null; });
+  return p;
+}
+/** Выпуск на GitHub не новее установленной страницы: архив качать незачем. Работает только для репозитория по умолчанию
+    (оболочка спрашивает именно его) и только когда номер версии страницы известен. */
+function updSkipPage(repo, su) {
+  if (!su || !su.latest || repo !== updRepoNorm(UPDATE_REPO_DEFAULT)) return false;
+  const cur = typeof APP_VERSION === 'string' && APP_VERSION.charAt(0) !== '/' ? APP_VERSION : '';
+  const c = cur ? updVerCmp(su.latest, cur) : null;
+  return c !== null && c <= 0;
+}
+/** Спрашивает GitHub о новой версии. Возвращает кандидата (его можно сразу устанавливать), null (выпуск не новее вашей версии,
+    архив не скачивался) или бросает ошибку. opt.su: уже полученное описание выпуска (иначе спрашиваем у оболочки). */
+async function updCheck(opt) {
   const repo = updRepo();
   if (!DESK || !DESK.update) throw new Error(t('upd.noshell'));
   if (!repo) throw new Error(t('upd.gh.bad'));
+  const su = opt && opt.su !== undefined ? opt.su : (repo === updRepoNorm(UPDATE_REPO_DEFAULT) ? await updRelease().catch(() => null) : null);
+  if (updSkipPage(repo, su)) {
+    S.updChecked = Date.now(); saveSettings();
+    UPD.cand = null; UPD.avail = null;
+    if (typeof updateStatus === 'function') updateStatus();
+    return null;
+  }
   let c = null, first = null;
   for (const u of ['https://github.com/' + repo, 'https://raw.githubusercontent.com/' + repo + '/HEAD/update.json']) {
     try { c = await DESK.update.fromUrl(u, ''); break; } catch (e) { if (!first) first = e; }
@@ -219,8 +254,8 @@ function openUpdateDialog() {
           h('div', { class: 'row-actions left' }, h('button', { class: 'btn', disabled: st.busy, onclick: reset }, icon('reverse', 16), t('upd.reset')))));
       };
       const guard = async fn => { st.busy = true; st.err = ''; render(); try { await fn(); } catch (e) { st.err = deskErr(e); } st.busy = false; render(); };
-      const pickFile = () => guard(async () => { const c = await DESK.update.pickFile(); if (c) st.cand = c; });
-      const fromUrl = () => guard(async () => { if (!st.url.trim()) throw new Error(t('upd.url.empty')); st.cand = await DESK.update.fromUrl(st.url.trim(), st.sha.trim()); });
+      const pickFile = () => guard(async () => { const c = await DESK.update.pickFile(); if (c) { st.cand = c; st.planAt = 0; } });
+      const fromUrl = () => guard(async () => { if (!st.url.trim()) throw new Error(t('upd.url.empty')); st.cand = await DESK.update.fromUrl(st.url.trim(), st.sha.trim()); st.planAt = 0; });
       const apply = () => guard(async () => {
         /* всё несохранённое записываем до перезагрузки страницы */
         if (DS.path && DS.dirty) await deskSave({ silent: true });

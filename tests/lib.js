@@ -15,6 +15,7 @@ async function launch(opts) {
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.addInitScript(() => { try { localStorage.setItem('vnmap.hint.modes', '1'); } catch (e) { } });
+  if (opts.init) await page.addInitScript(opts.init);          // скрипт до загрузки страницы (например, подставная оболочка window.vnDesktop)
   await page.goto(URL);
   await page.waitForFunction(() => typeof P !== 'undefined' && P && Array.isArray(P.nodes), null, { timeout: 15000 });
   await page.waitForLoadState('load');

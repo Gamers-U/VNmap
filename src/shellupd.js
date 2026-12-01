@@ -79,12 +79,15 @@ function updPlan(pg, su) {
   const shNone = shNew && !shAuto && !shFile;                                           // для этой системы файла нет
   return { pg, su, pgNew, shNew, shAuto, shFile, shNone, doPage: pgNew && !shAuto, blocked: !!pg && !!pg.needsShell && !shAuto, any: shAuto || shFile || pgNew };
 }
-/** Спрашивает GitHub про страницу и про оболочку сразу. Сбой одной из проверок не мешает другой. */
+/** Спрашивает GitHub про страницу и про оболочку. С 1.7.39 запрос к GitHub один (описание выпуска, `updRelease`), а архив страницы
+    скачивается, только если выпуск новее вашей версии и страница не придёт внутри установщика оболочки.
+    Сбой одной из проверок не мешает другой: если описание выпуска получить не вышло, страница проверяется по-старому. */
 async function updCheckBoth() {
-  let pgErr = null, shErr = null;
-  const [pg, su] = await Promise.all([
-    updCheck().catch(e => { pgErr = e; return null; }),
-    DESK && DESK.shellUpdate ? DESK.shellUpdate.check().catch(e => { shErr = e; return null; }) : Promise.resolve(null)]);
+  let pgErr = null, shErr = null, pg = null;
+  const su = DESK && DESK.shellUpdate ? await updRelease(true).catch(e => { shErr = e; return null; }) : null;
+  const inside = !!su && suNew(su) && (su.mode === 'installer' || su.mode === 'appimage');    // страница придёт внутри установщика: архив не нужен
+  if (inside) { UPD.cand = null; UPD.avail = null; }
+  else pg = await updCheck({ su }).catch(e => { pgErr = e; return null; });
   UPD.shell = suNew(su) ? su : null;
   if (typeof updateStatus === 'function') updateStatus();
   return { pg, su, pgErr, suErr: shErr };
@@ -93,12 +96,15 @@ async function updCheckBoth() {
 async function updProbe(st, render) {
   if (!DESK || !DESK.update) return;
   st.probing = true; st.perr = ''; render();
-  try {
-    const r = await updCheckBoth();
-    if (!r.pg && !r.su) { st.plan = null; st.perr = deskErr(r.pgErr || r.suErr); st.serr = ''; }
-    else { st.plan = updPlan(r.pg, r.su); st.seen = st.plan.shAuto ? r.su.latest : ''; st.perr = !r.pg && r.pgErr ? deskErr(r.pgErr) : ''; st.serr = !r.su && r.suErr && DESK.shellUpdate ? suErr(r.suErr) : ''; }
-  } catch (e) { st.perr = deskErr(e); }
-  st.probing = false; render();
+  st.probeP = (async () => {
+    try {
+      const r = await updCheckBoth();
+      if (!r.pg && !r.su && (r.pgErr || r.suErr)) { st.plan = null; st.planAt = 0; st.perr = deskErr(r.pgErr || r.suErr); st.serr = ''; }
+      else { st.plan = updPlan(r.pg, r.su); st.planAt = Date.now(); st.planRepo = updRepo(); st.seen = st.plan.shAuto ? r.su.latest : ''; st.perr = !r.pg && r.pgErr ? deskErr(r.pgErr) : ''; st.serr = !r.su && r.suErr && DESK.shellUpdate ? suErr(r.suErr) : ''; }
+    } catch (e) { st.perr = deskErr(e); }
+    st.probing = false; render();
+  })();
+  return st.probeP;
 }
 
 /** Главный блок окна обновления: пояснение, поле репозитория и одна кнопка «Обновить». */
@@ -155,11 +161,17 @@ async function updGo(st, guard, render) {
 }
 async function updGoRun(st, guard, render) {
   await guard(async () => {
+    if (st.probing && st.probeP) await st.probeP;           // проверка при открытии окна ещё идёт: ждём её, а не качаем второй раз
+    const hadErr = !!(st.perr || st.serr);                  // у прежней проверки был сбой: проверяем заново
     st.msg = ''; st.suMsg = ''; st.perr = ''; st.serr = ''; st.stage = t('upd.st.check'); render();
     let r;
-    try { r = await updCheckBoth(); } finally { st.stage = ''; }
-    if (!r.pg && !r.su) { st.plan = null; throw r.pgErr || r.suErr; }
-    const p = st.plan = updPlan(r.pg, r.su);
+    const fresh = st.plan && st.planAt && Date.now() - st.planAt < 5 * 60e3 && !hadErr && st.planRepo === updRepo();
+    try {
+      if (fresh) r = { pg: st.plan.pg, su: st.plan.su, pgErr: null, suErr: null };       // кандидат страницы оболочка помнит 10 минут
+      else r = await updCheckBoth();
+    } finally { st.stage = ''; }
+    if (!r.pg && !r.su) { st.plan = null; st.planAt = 0; throw r.pgErr || r.suErr; }
+    const p = st.plan = updPlan(r.pg, r.su); st.planAt = fresh ? st.planAt : Date.now(); st.planRepo = updRepo();
     if (!r.pg && r.pgErr && !p.shAuto) throw r.pgErr;         // страницу проверить не удалось, а оболочка сама не нужна: честнее сказать об ошибке, чем «всё последнее»
     st.serr = !r.su && r.suErr && DESK.shellUpdate ? suErr(r.suErr) : '';     // оболочку спросить не вышло: скажем, но страницу обновим
     if (!p.any) return;                                                       // «всё последнее» показывает сам блок плана
@@ -198,7 +210,7 @@ function updShellAuto() {
   if (S.suFile) { const n = S.suFile; S.suFile = ''; saveSettings(); setTimeout(() => toast(t('upd.su.filenote', n), 15000), 3000); }   // файл новой оболочки скачан до перезагрузки окна
   if (S.updAuto === false) return;
   setTimeout(() => {
-    DESK.shellUpdate.check().then(c => {
+    updRelease().then(c => {
       if (!suNew(c)) return;
       UPD.shell = c;
       if (typeof updateStatus === 'function') updateStatus();
