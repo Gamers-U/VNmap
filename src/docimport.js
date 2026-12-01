@@ -9,7 +9,7 @@
    видно, что изменилось в документе, а что у вас, и ничего не затирается молча. Документ целиком программа не хранит. */
 
 Object.assign(D, {
-  'di.btn': ['Импорт из Google Docs и Word…', 'Import from Google Docs and Word…'],
+  'di.btn': ['Импорт из Google Docs и Word…', 'Import from Google Docs and Word…'], 'di.hub': ['Импорт сценария', 'Import a script'], 'di.tab': ['Из Google Docs и Word', 'From Google Docs and Word'], 'ri.tab': ['Из Ren\'Py (.rpy)', 'From Ren\'Py (.rpy)'], 'di.hub.btn': ['Импорт сценария…', 'Import a script…'],
   'di.title': ['Импорт из Google Docs и Word', 'Import from Google Docs and Word'],
   'di.how': ['Откройте документ в Google Docs, выделите всё (Ctrl+A), скопируйте (Ctrl+C) и вставьте сюда (Ctrl+V): заголовки, жирный и курсив сохранятся. Или скачайте документ (Файл → Скачать → Microsoft Word) и выберите файл. Подойдут .docx, .html, .txt и .md. Можно просто перетащить файл в это окно.',
     'Open the document in Google Docs, select all (Ctrl+A), copy (Ctrl+C) and paste it here (Ctrl+V): headings, bold and italic are kept. Or download it (File → Download → Microsoft Word) and pick the file. .docx, .html, .txt and .md work. You can also drop a file into this window.'],
@@ -479,14 +479,13 @@ function diSelectedNode() {
 const diFmtDate = ts => { try { return new Date(ts).toLocaleDateString(S.lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
 
 /** Окно импорта. opts: { file } — сразу загрузить этот файл; { text } — готовый текст с разметкой; { fileId } — подсказка: этот файл есть цель импорта. */
-function openDocImport(opts = {}) {
-  closePopover();
-  MODALS.filter(x => x.tag === 'docimport').forEach(x => x.close());
+/** Вкладка «Из Google Docs и Word» окна «Импорт сценария»: описание прежнего окна (cls, build). */
+function docImportSpec(opts) {
+  opts = opts || {};
   const model = { name: '', kind: '', md: '', split: 'auto', tree: false, detect: true, chain: true, sync: true, parsed: null, rows: [], groups: [], newMode: 'new', done: null, busy: false, prefFile: opts.fileId || '' };
-  const m = openModal({
-    cls: 'di-m', dismiss: false,
+  return {
+    cls: 'di-m',
     build: m => {
-      m.tag = 'docimport';
       const wrap = h('div', { class: 'm-wrap di-wrap' });
       const ta = h('textarea', { class: 'di-ta', id: 'di-ta', placeholder: t('di.paste.ph'), spellcheck: 'false' });
       const srcBar = h('div', { class: 'di-srcbar' });
@@ -835,7 +834,15 @@ function openDocImport(opts = {}) {
       else setTimeout(() => ta.focus(), 80);
       return wrap;
     }
-  });
-  return m;
+  };
 }
-TOOL_ITEMS.push({ id: 'docimport', group: 'story', ic: 'upload', key: 'di.btn', kw: 'import google docs word docx document text paste chapters импорт гугл докс ворд документ текст главы вставить', run: () => openDocImport() });
+/** Окно «Импорт сценария» (1.7.66): две вкладки, импорт из Google Docs и Word и импорт из `.rpy`. start: 'doc' | 'rpy'. Окно не закрывается щелчком вне него: в нём может быть недоделанный импорт. */
+function openImportWindow(start, opts) {
+  MODALS.filter(x => x.tag === 'import').forEach(x => x.close());
+  return openTabWindow({ title: t('di.hub'), start: start === 'rpy' ? 'rpy' : 'doc', cls: 'tw-imp', dismiss: false, tag: 'import', tabs: [
+    { id: 'doc', ic: 'upload', label: () => t('di.tab'), spec: () => docImportSpec(start === 'doc' ? opts : null) },
+    { id: 'rpy', ic: 'signin', label: () => t('ri.tab'), spec: rpyImportSpec },
+  ] });
+}
+function openDocImport(opts) { return openImportWindow('doc', opts || {}); }
+TOOL_ITEMS.push({ id: 'docimport', group: 'story', ic: 'upload', key: 'di.hub.btn', kw: 'import google docs word docx document text paste chapters импорт гугл докс ворд документ текст главы вставить', run: () => openDocImport() });

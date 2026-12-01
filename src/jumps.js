@@ -87,7 +87,7 @@ function jumpAnalysis() {
   JUMP_CACHE = { ver: DATA_VER, nodes: P.nodes.length, lang: S.lang, data };
   return data;
 }
-const RE_J_NAMED = /(?:\b(?:Jump|Call)|\brenpy\s*\.\s*(?:jump|call|call_in_new_context|jump_out_of_context)|\b(?:jump|call)\s+expression)\s*\(?\s*["']([\p{L}_.][\p{L}\p{N}_.]*)["']/gu;
+const RE_J_NAMED = /(?:\b(?:Jump|Call|Start)|\brenpy\s*\.\s*(?:jump|call|call_in_new_context|jump_out_of_context)|\b(?:jump|call)\s+expression)\s*\(?\s*["']([\p{L}_.][\p{L}\p{N}_.]*)["']/gu;
 /** Блоки, на метки которых что-то ссылается по имени в кавычках (Jump("имя") в экране, renpy.call("имя"), call expression "имя"): откуда, не видно, но они достижимы. */
 function jumpNamedTargets() {
   const targets = jumpTargetMap(), out = new Set();

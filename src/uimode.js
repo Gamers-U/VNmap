@@ -78,9 +78,9 @@ const UI_MODS = ['analysis', 'text', 'code', 'team', 'translate'];      // «С�
 /** Профессиональный режим: строка разделов под верхней панелью (инструменты на виду). Пункты берутся из TOOL_ITEMS по id и фильтруются uiShow. */
 const UI_STRIP = [
   { id: 'map', ic: 'fit', items: ['layout', 'mappdf', 'notes'] },
-  { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'hotspots', 'docimport', 'digest', 'replicas', 'rename', 'voicesheet', 'litan', 'translate'] },
+  { id: 'text', ic: 'docLines', items: ['bible', 'chron', 'hotspots', 'docimport', 'replicas', 'rename', 'voicesheet', 'litan', 'translate'] },
   { id: 'code', ic: 'code', items: ['ide', 'customcode', 'snippets', 'gui'] },
-  { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog', 'endguide'] },
+  { id: 'check', ic: 'check', items: ['checks', 'missingfiles', 'varstates', 'stats', 'branchstats', 'testlog'] },
   { id: 'play', ic: 'play', items: ['player', 'autorun', 'tprof', 'rndtest', 'htmlgame', 'renpy', 'ctrlcheck'] },
   { id: 'team', ic: 'users', items: ['team', 'tasks', 'review', 'aiexec'] },
 ];
@@ -170,7 +170,7 @@ function uiStrip() {
    Идентификаторы совпадают с пунктами меню «Инструменты» (TOOL_ITEMS) и с кнопками верхней панели. Незнакомое видно всегда. */
 const UI_LVL = {
   layout: ['s'], mappdf: ['s'], notes: ['s'], texted: ['s'], docimport: ['s'], digest: ['s'], checks: ['s'], missingfiles: ['s'], htmlgame: ['s'], renpy: ['s'], player: ['s'], stats: ['s'],
-  bible: ['p', 'text'], chron: ['p', 'text'], hotspots: ['p', 'text'], replicas: ['p', 'text'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], voicerec: ['p', 'text'], voicefresh: ['p', 'text'], litan: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
+  bible: ['p', 'text'], chron: ['p', 'text'], hotspots: ['p', 'text'], replicas: ['s'], rename: ['p', 'text'], charpage: ['p', 'text'], resources: ['p', 'text'], weight: ['s'], snippets: ['s', 'code'], endguide: ['p', 'analysis'], voicesheet: ['p', 'text'], voicerec: ['p', 'text'], voicefresh: ['p', 'text'], litan: ['p', 'text'], recipes: ['s', 'code'], customcode: ['p', 'code'], ide: ['p', 'code'], rpyimport: ['p', 'text'],
   varstates: ['p', 'analysis'], branchstats: ['p', 'analysis'], autorun: ['p', 'analysis'], tprof: ['p', 'analysis'], rndtest: ['p', 'analysis'], testlog: ['p', 'analysis'],
   whoami: ['p', 'team'], tasks: ['p', 'team'], whodid: ['p', 'team'], notify: ['x'], review: ['p', 'team'], aiexec: ['s'], team: ['p', 'team'], translate: ['p', 'translate'], collab: ['x'], gui: ['s'],
   ghopen: ['x'], snapshots: ['s'],

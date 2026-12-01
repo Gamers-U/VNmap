@@ -33,7 +33,8 @@ Object.assign(D, {
   'eg.md.gen': ['Составлено в «Карте новеллы» {0}.', 'Made in Story Map on {0}.'],
 });
 
-TOOL_ITEMS.push({ id: 'endguide', group: 'play', ic: 'signpost', key: 'eg.btn', kw: 'endings guide walkthrough route how to get ending choices values markdown spoilers guide wiki концовки гайд прохождение как получить концовку путь выборы значения шпаргалка вики', run: () => openEndGuide() });
+TOOL_ITEMS.push({ id: 'endguide', group: 'play', ic: 'signpost', key: 'eg.btn', kw: 'endings guide walkthrough route how to get ending choices values markdown spoilers guide wiki концовки гайд прохождение как получить концовку путь выборы значения шпаргалка вики', menu: false, run: () => openEndGuide() });
+TOOL_ALIAS.endguide = 'autorun';
 
 let EG_LAST = null;                           // { ver, res }
 const egBlockTitle = (res, r) => { const b = r.block ? res.blocks.find(x => x.id === r.block) : null; return b ? b.title : ''; };
@@ -76,10 +77,10 @@ function egMarkdown(res, o) {
   return L.join('\n');
 }
 
-function openEndGuide() {
-  closePopover();
+/** Вкладка «Гайд по концовкам» окна «Автопрогон и концовки»: описание прежнего окна (cls, build, onClose). */
+function endGuideSpec() {
   const st = { vars: true, time: false, running: false, cancel: false };
-  openModal({
+  return {
     cls: 'bs-m eg-m', onClose: () => { st.cancel = true; },
     build: m => {
       const top = h('div', { class: 'eg-top' }), body = h('div', { class: 'eg-body scroll' }), status = h('div', { class: 'ar-status', id: 'eg-status' });
@@ -125,5 +126,6 @@ function openEndGuide() {
       if (EG_LAST) { goBtn.replaceChildren(icon('flag', 15), t('eg.again')); paintRes(); }
       return h('div', { class: 'm-wrap' }, modalHead(t('eg.title'), m), top, body);
     }
-  });
+  };
 }
+const openEndGuide = () => openTimeWindow('guide');

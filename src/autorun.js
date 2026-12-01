@@ -5,7 +5,7 @@
    выборе, видны сразу: такие блоки «недостижимы», даже если на карте к ним ведёт стрелка. */
 
 Object.assign(D, {
-  'ar.btn': ['Автопрогон: время до блоков', 'Auto-run: time to blocks'],
+  'ar.btn': ['Автопрогон и концовки', 'Auto-run and endings'], 'ar.hub': ['Автопрогон и концовки', 'Auto-run and endings'], 'ar.tab': ['Время до блоков', 'Time to blocks'],
   'ar.title': ['Автопрогон', 'Auto-run'],
   'ar.intro': ['Программа сама проходит новеллу всеми способами и находит, за какое минимальное время игрок доберётся до каждого блока. Учитываются условия и переменные из сценария, скорость чтения, паузы и озвучка.', 'The app plays the novel every possible way and finds the shortest time in which a player can reach each block. Conditions and variables from the script, reading speed, pauses and voice-over are taken into account.'],
   'ar.set.speed': ['Скорость чтения', 'Reading speed'], 'ar.set.wpm': ['слов в минуту', 'words per minute'],
@@ -223,11 +223,11 @@ async function arCompute(cfg, ui) {
   return { profile, blocks, nTotal, endRows, checked, truncated, voice, errors, warns: g.warns.slice(0, 6), steps: nodeRoute, startAt: R.start, baseVars, labelTitle, endingsList: (R.endingsData && R.endingsData.list) || [] };
 }
 
-function openAutorun() {
-  closePopover();
+/** Вкладка «Время до блоков» окна «Автопрогон и концовки»: описание прежнего окна (cls, build, onClose). */
+function autorunSpec() {
   const cfg = arCfg();
   let running = false, cancel = false, shown = null, q = '';
-  openModal({
+  return {
     cls: 'bs-m ar-m', onClose: () => { cancel = true; }, build: m => {
       const top = h('div', { class: 'bs-top ar-top' }), body = h('div', { class: 'bs-body scroll' });
       const status = h('div', { class: 'ar-status' });
@@ -340,8 +340,16 @@ function openAutorun() {
       paintTop(); paintBody();
       return h('div', { class: 'm-wrap bs-wrap' }, modalHead(t('ar.title'), m), top, body);
     }
-  });
+  };
 }
+/** Окно «Автопрогон и концовки»: время до блоков и гайд по концовкам (оба берут один и тот же ход игры). start: 'time' | 'guide'. */
+function openTimeWindow(start) {
+  return openTabWindow({ title: t('ar.hub'), start: start === 'guide' ? 'guide' : 'time', cls: 'tw-bs', tabs: [
+    { id: 'time', ic: 'fastfwd', label: () => t('ar.tab'), spec: autorunSpec },
+    { id: 'guide', ic: 'signpost', label: () => t('eg.title'), spec: endGuideSpec },
+  ] });
+}
+const openAutorun = () => openTimeWindow('time');
 /** Сопоставление «метка → id блока» для построения пути на карте. */
 function arFillLabels(map) {
   try {

@@ -3,7 +3,7 @@
    Реплики берутся из скриптов теми же разборщиками, что и перевод (tlScan). Правка пишет изменения обратно в нужную строку скрипта:
    меняется только текст в кавычках и (при смене говорящего) имя перед ним, всё остальное в строке (id, with, if…) остаётся как есть. */
 Object.assign(D, {
-  'rt.btn': ['Таблица реплик…', 'Replica table…'],
+  'rt.btn': ['Реплики и вычитка…', 'Lines and proofreading…'], 'rt.hub': ['Реплики и вычитка', 'Lines and proofreading'],
   'rt.title': ['Таблица реплик', 'Replica table'],
   'rt.q': ['Поиск: текст, персонаж, блок', 'Search: text, character, block'],
   'rt.who.all': ['Все говорящие', 'All speakers'],
@@ -129,12 +129,12 @@ function rtExportXlsx(list) {
 }
 
 /* ---------- окно ---------- */
-function openReplicaTable(opts) {
+/** Вкладка «Таблица реплик» окна «Реплики и вычитка»: описание прежнего окна (cls, build, onClose). */
+function replicasSpec(opts) {
   opts = opts || {};
-  closePopover();
   const st = { q: opts.q || '', who: opts.who || '', blk: opts.blk || '', kind: opts.kind || 'all', unk: false, sort: 'story', dir: 1, shown: RT_PAGE };
   let rows = rtCollect(), view = [], editing = null, ver = DATA_VER, poll = 0;
-  openModal({
+  return {
     cls: 'rt-m', onClose: () => clearInterval(poll), build: m => {
       const tbody = h('tbody'), wrap = h('div', { class: 'rt-wrap scroll' }), sum = h('div', { class: 'rt-sum' });
       const q = h('input', { class: 'inp', type: 'text', placeholder: t('rt.q'), value: st.q, spellcheck: 'false' });
@@ -331,7 +331,15 @@ function openReplicaTable(opts) {
         h('div', { class: 'm-pad rt-bar' }, q, selWho, selBlk, kindSeg, unkBtn, exportBtn),
         wrap, h('div', { class: 'rt-foot' }, sum));
     }
-  });
+  };
+}
+/** Окно «Реплики и вычитка»: таблица реплик и выжимка для вычитки (две вкладки). start: 'table' | 'digest'; opts: фильтры таблицы или область выжимки. */
+function openReplicaTable(opts) { return openLinesWindow('table', opts); }
+function openLinesWindow(start, opts) {
+  return openTabWindow({ title: t('rt.hub'), start, cls: 'tw-wide', tabs: [
+    { id: 'table', ic: 'table', label: () => t('rt.title'), spec: () => replicasSpec(start === 'table' ? opts : null) },
+    { id: 'digest', ic: 'docSearch', label: () => t('dg.title'), spec: () => digestSpec(start === 'digest' ? opts : null) },
+  ] });
 }
 TOOL_ITEMS.push({ id: 'replicas', group: 'story', ic: 'table', key: 'rt.btn', kw: 'replicas lines dialogue table csv excel xlsx реплики диалоги таблица текст выгрузка', run: () => openReplicaTable() });
 

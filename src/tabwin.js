@@ -4,7 +4,7 @@
    с вкладками: каждая вкладка — прежнее окно целиком (его шапка заменяется общей). Вкладка строится при первом открытии и потом не теряет состояние
    (черновик сниппета, который вы не дописали, остаётся, пока окно открыто). Старые окна по-прежнему открываются своими функциями (openRecipes(), openSnippets()). */
 /** tabs: [{ id, ic?, label: () => строка, spec: () => ({ cls, build(m), onClose? }) }]; start — id вкладки; m.tabs.show(id) переключает её из самой вкладки. */
-function openTabWindow({ title, tabs, start, cls }) {
+function openTabWindow({ title, tabs, start, cls, dismiss, tag }) {
   closePopover();
   const built = new Map();
   let cur = '', holder = null, bar = null;
@@ -21,10 +21,10 @@ function openTabWindow({ title, tabs, start, cls }) {
   };
   let host = null;
   host = openModal({
-    cls: 'tw-m ' + (cls || ''),
+    cls: 'tw-m ' + (cls || ''), dismiss: dismiss !== false,
     onClose: () => { for (const b of built.values()) if (b.onClose) { try { b.onClose(); } catch (e) { /* вкладка уже закрыта */ } } },
     build: m => {
-      host = m; m.tabs = { show, current: () => cur };
+      host = m; m.tag = tag || null; m.tabs = { show, current: () => cur };
       bar = h('div', { class: 'seg tabs tw-tabs', role: 'tablist' }, ...tabs.map(tb => h('button', { type: 'button', role: 'tab', 'data-tab': tb.id, onclick: () => show(tb.id) }, tb.ic ? icon(tb.ic, 15) : null, tb.label())));
       holder = h('div', { class: 'tw-body' });
       show(start || tabs[0].id);

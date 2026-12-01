@@ -22,7 +22,7 @@ const { launch, ok, done } = require('./lib');
       gone: old.filter(id => listed.includes(id)),
       kept: ['snippets', 'voicesheet', 'stats', 'team'].filter(id => !listed.includes(id)),
       exist: old.every(id => TOOL_ITEMS.some(x => x.id === id && typeof x.run === 'function')),
-      alias: JSON.stringify(Object.entries(TOOL_ALIAS).sort()),
+      alias: JSON.stringify(Object.entries(TOOL_ALIAS).filter(([k]) => old.includes(k) || k === 'whoami').sort()),      // слияния 1.7.66 проверяет mg2
       strip: UI_STRIP.flatMap(g => g.items).filter(id => old.includes(id)),
       aliasOk: Object.values(TOOL_ALIAS).every(id => TOOL_ITEMS.some(x => x.id === id)),
     };

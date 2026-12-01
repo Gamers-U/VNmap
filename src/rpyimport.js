@@ -596,14 +596,12 @@ async function rpiReadFiles(files) {
 }
 
 /* ---------- окно ---------- */
-function openRpyImport() {
-  closePopover();
-  MODALS.filter(x => x.tag === 'rpyimport').forEach(x => x.close());
+/** Вкладка «Из Ren'Py (.rpy)» окна «Импорт сценария»: описание прежнего окна (cls, build). */
+function rpyImportSpec() {
   const model = { sources: [], plan: null, arrows: true, layout: true, done: null };
-  const m = openModal({
-    cls: 'di-m rpi-m', dismiss: false,
+  return {
+    cls: 'di-m rpi-m',
     build: m => {
-      m.tag = 'rpyimport';
       const wrap = h('div', { class: 'm-wrap di-wrap' });
       const srcBar = h('div', { class: 'di-srcbar' }), optsBox = h('div', { class: 'di-opts' }), tableBox = h('div', { class: 'di-tbl scroll' }), foot = h('div', { class: 'm-foot di-foot' });
       const top = h('div', { class: 'di-top' });
@@ -667,7 +665,8 @@ function openRpyImport() {
       m.rpi = { model, load, reparse };
       return wrap;
     }
-  });
-  return m;
+  };
 }
-TOOL_ITEMS.push({ id: 'rpyimport', group: 'story', ic: 'signin', key: 'ri.btn', kw: 'import rpy renpy script labels jump menu импорт сценарий метки перенос ренпай исходники', run: () => openRpyImport() });
+const openRpyImport = () => openImportWindow('rpy');
+TOOL_ITEMS.push({ id: 'rpyimport', group: 'story', ic: 'signin', key: 'ri.btn', kw: 'import rpy renpy script labels jump menu импорт сценарий метки перенос ренпай исходники', menu: false, run: () => openRpyImport() });
+TOOL_ALIAS.rpyimport = 'docimport';

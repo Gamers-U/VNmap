@@ -197,7 +197,7 @@ Object.assign(D, {
   'help.where': ['Где на экране', 'Where on screen'], 'help.where.tip': ['Подсветить на экране, где лежит эта функция', 'Highlight on the screen where this function lives'],
 });
 /** Функция «Инструментов», о которой абзац справки: ищется по названию в начале («Таблица реплик…», «Свой код проекта (1.6.9): …»). */
-const HELP_ALIAS = [['импорт сценария', 'rpyimport'], ['заметки', 'notes'], ['уведомления', 'notify'], ['интерфейс игры', 'gui'], ['notes', 'notes'], ['notifications', 'notify'], ['game interface', 'gui'], ['лист для озвучки', 'voicesheet'], ['сниппеты', 'snippets'], ['сводка ресурсов', 'resources'], ['voice-over sheet', 'voicesheet'], ['snippets', 'snippets'], ['resource summary', 'resources']];
+const HELP_ALIAS = [['импорт сценария из .rpy', 'rpyimport'], ['импорт из google docs', 'docimport'], ['import a script from .rpy', 'rpyimport'], ['import from google docs', 'docimport'], ['заметки', 'notes'], ['уведомления', 'notify'], ['интерфейс игры', 'gui'], ['notes', 'notes'], ['notifications', 'notify'], ['game interface', 'gui'], ['лист для озвучки', 'voicesheet'], ['сниппеты', 'snippets'], ['сводка ресурсов', 'resources'], ['voice-over sheet', 'voicesheet'], ['snippets', 'snippets'], ['resource summary', 'resources'], ['таблица реплик', 'replicas'], ['replica table', 'replicas'], ['гайд по концовкам', 'endguide'], ['endings guide', 'endguide']];
 function helpToolOf(text) {
   if (typeof TOOL_ITEMS === 'undefined') return null;
   const s = String(text).trim();

@@ -226,15 +226,16 @@ function dgPrint(html) {
 }
 
 /* ---------- окно ---------- */
-function openDigest(opts = {}) {
-  closePopover();
+/** Вкладка «Выжимка для вычитки» окна «Реплики и вычитка»: описание прежнего окна (cls, build, onClose). */
+function digestSpec(opts) {
+  opts = opts || {};
   const o = DG_ST;
   if (opts.nodeId !== undefined) o.scope = opts.nodeId;
   const nSel = [...UI.sel].filter(id => nodeById(id) && nodeById(id).type !== 'note').length;
   if (o.scope === 'sel' && !nSel) o.scope = '';
   if (o.scope && o.scope !== 'sel' && !nodeById(o.scope)) o.scope = '';
   let timer = 0;
-  openModal({
+  return {
     cls: 'dg-m', onClose: () => clearTimeout(timer),
     build: m => {
       const ctl = h('div', { class: 'dg-ctl' }), stat = h('div', { class: 'dg-stat' });
@@ -281,6 +282,9 @@ function openDigest(opts = {}) {
       render(); paint();
       return h('div', { class: 'm-wrap' }, modalHead(t('dg.title'), m), h('div', { class: 'dg-body' }, ctl, h('div', { class: 'dg-prev' }, stat, frame)), h('div', { class: 'm-foot dg-foot' }, h('div', { class: 'grow' }), btns));
     }
-  });
+  };
 }
-TOOL_ITEMS.push({ id: 'digest', group: 'story', ic: 'docSearch', key: 'dg.btn', kw: 'digest proofreading proofread corrector word docx print pdf script text выжимка вычитка корректор сценарий текст реплики ворд', run: () => openDigest() });
+/** Прежняя функция «Выжимка для вычитки»: теперь вкладка окна «Реплики и вычитка» (1.7.66); opts: { nodeId } — область выжимки. */
+function openDigest(opts) { return openLinesWindow('digest', opts || {}); }
+TOOL_ITEMS.push({ id: 'digest', group: 'story', ic: 'docSearch', key: 'dg.btn', kw: 'digest proofreading proofread corrector word docx print pdf script text выжимка вычитка корректор сценарий текст реплики ворд', menu: false, run: () => openDigest() });
+TOOL_ALIAS.digest = 'replicas';
