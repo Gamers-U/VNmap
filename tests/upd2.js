@@ -1,0 +1,208 @@
+'use strict';
+/* Проверка обновления на стороне страницы (1.7.39) на подставной оболочке: сколько раз спрашивается GitHub и скачивается архив.
+   Запуск: python3 build.py && node tests/upd2.js
+   Раньше проверка страницы каждый раз скачивала весь архив (2,8 МБ) и спрашивала GitHub отдельно от проверки оболочки: при открытии
+   окна и нажатии «Обновить» это давало 2–3 скачивания. Теперь описание выпуска запрашивается один раз, а архив нужен, только когда
+   выпуск новее вашей версии и страница не придёт внутри установщика. */
+const { launch, ok, done } = require('./lib.js');
+
+/** Подставная оболочка: считает вызовы; ответы GitHub задаются из страницы через window.__rel / __page / __fail. */
+const FAKE = () => {
+  const calls = { check: 0, fromUrl: [], apply: [], dl: 0, shApply: 0, info: 0, reset: 0 };
+  window.__calls = calls;
+  window.__delay = 0;
+  window.__fail = {};
+  window.__rel = { current: '1.7.38', latest: '1.7.38', tag: 'v1.7.38', newer: false, newLine: false, mode: 'installer', asset: { name: 'VNMap-linux-x86_64.AppImage', size: 1234567 }, size: 1234567, htmlUrl: 'https://github.com/Gamers-U/VNmap/releases/tag/v1.7.38', notes: '### Что нового\n+ проба\n---\n' };
+  window.__page = { build: '20261201.1200', version: '1.7.39', cmp: 1, needs: 1, needsShell: false, size: 6659872, sha256: 'ab'.repeat(32), source: 'github.com/vnmap-update.zip' };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const nop = () => Promise.resolve(null);
+  const ns = o => new Proxy(o, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && k !== 'then' ? (() => Promise.resolve(null)) : undefined)) });
+  window.vnDesktop = {
+    isDesktop: true, platform: 'linux', version: '1.7.38', bridge: 12, frameless: false,
+    onCommand() { }, onOpenFile() { }, setLang: nop, setState: nop, unbind: nop, ready: () => Promise.resolve({ version: '1.7.38' }), openExternal: nop,
+    win: ns({ info: () => Promise.resolve({ h: 15, platform: 'linux' }) }), sat: ns({ tools: [] }), gd: ns({ status: () => Promise.resolve({ signedIn: false }) }), gh: ns({ status: () => Promise.resolve({ hasToken: false, login: '', app: {} }) }), pf: ns({}), snap: ns({}), notify: ns({}), renpy: ns({}), ai: ns({}), hw: ns({}), ol: ns({}),
+    update: ns({
+      info: () => { calls.info++; return Promise.resolve({ active: null, bundled: { build: '20261130.2357', version: '1.7.38' }, shell: '1.7.38', electron: '40.0.0', url: '' }); },
+      fromUrl: async u => { calls.fromUrl.push(u); await wait(window.__delay); if (window.__fail.fromUrl) throw new Error(window.__fail.fromUrl); return Object.assign({ token: 'tok' + calls.fromUrl.length }, window.__page); },
+      apply: async tok => { calls.apply.push(tok); return true; },
+      reset: async () => { calls.reset++; return true; },
+    }),
+    shellUpdate: {
+      check: async () => { calls.check++; await wait(window.__delay); if (window.__fail.check) throw new Error(window.__fail.check); return window.__rel; },
+      download: async () => { calls.dl++; return { file: '/tmp/x', name: 'VNMap-linux-x86_64.AppImage', size: 1, verified: true, mode: window.__rel.mode }; },
+      apply: async () => { calls.shApply++; return { quit: true }; },
+      onProgress: () => () => { },
+    },
+  };
+};
+
+(async () => {
+  const { page: p, errors, close } = await launch({ init: FAKE });
+  const ev = (fn, arg) => p.evaluate(fn, arg);
+  const reset = () => ev(() => {
+    window.__calls.check = 0; window.__calls.fromUrl.length = 0; window.__calls.apply.length = 0; window.__calls.dl = 0; window.__calls.shApply = 0;
+    window.__fail = {}; window.__delay = 0; UPD_REL.p = null; UPD_REL.at = 0; UPD.cand = null; UPD.avail = null; UPD.shell = null; S.updRepo = ''; S.updChecked = 0; S.updSeen = ''; S.shSeen = '';
+    window.__rel.latest = APP_VERSION; window.__rel.current = APP_VERSION; window.__rel.newer = false; window.__rel.newLine = false; window.__rel.mode = 'installer';
+    window.__page.cmp = 1; window.__page.needsShell = false;
+    MODALS.slice().forEach(m => { try { m.close(); } catch (e) { } }); document.querySelectorAll('.backdrop').forEach(b => b.remove());
+  });
+  const calls = () => ev(() => ({ check: window.__calls.check, fromUrl: window.__calls.fromUrl.length, apply: window.__calls.apply.slice(), dl: window.__calls.dl, shApply: window.__calls.shApply }));
+  const settle = ms => p.waitForTimeout(ms || 300);
+
+  console.log('— подключение');
+  const wire = await ev(() => ({ desk: !!DESK, up: typeof updRelease === 'function' && typeof updSkipPage === 'function' && typeof updVerCmp === 'function', ver: APP_VERSION, hasSu: !!DESK.shellUpdate }));
+  ok(wire.desk && wire.up && wire.hasSu, 'страница видит подставную оболочку и новые функции', wire);
+  ok(/^\d+\.\d+\.\d+$/.test(wire.ver), 'у страницы есть номер версии', wire.ver);
+
+  console.log('— сравнение номеров версий');
+  const vc = await ev(() => [updVerCmp('1.7.38', '1.7.38'), updVerCmp('v1.8.0', '1.7.99'), updVerCmp('1.7.9', '1.7.38'), updVerCmp('1.7', '1.7.0'), updVerCmp('x', '1.7.0'), updVerCmp('1.7.38', ''), updVerCmp('v2.0.0', '1.99.99')]);
+  ok(JSON.stringify(vc) === JSON.stringify([0, 1, -1, 0, null, null, 1]), 'updVerCmp: равные, новее, старее, короткая запись, непонятное', vc);
+
+  console.log('— версия не изменилась: архив не качается');
+  await reset();
+  let r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg, pgErr: !!x.pgErr, su: !!x.su, avail: UPD.avail, cand: UPD.cand, chk: S.updChecked > 0 }; });
+  let c = await calls();
+  ok(r.pg === null && !r.pgErr && r.su && r.avail === null && r.cand === null, 'страницы нового нет, ошибки нет', r);
+  ok(c.check === 1 && c.fromUrl === 0, 'GitHub спрошен один раз, архив не скачан', c);
+  ok(r.chk, 'время последней проверки записано');
+  r = await ev(async () => { const x = await updCheck(); return { x, avail: UPD.avail }; });
+  c = await calls();
+  ok(r.x === null && c.fromUrl === 0 && c.check === 1, 'повторная проверка в ту же минуту берёт описание выпуска из памяти', c);
+  await ev(() => { window.__rel.latest = '1.0.0'; });
+  r = await ev(async () => { await updRelease(true); const x = await updCheck(); return x; });
+  c = await calls();
+  ok(r === null && c.fromUrl === 0 && c.check === 2, 'выпуск старее установленной версии тоже не качается (принудительный запрос это второй вызов)', c);
+
+  console.log('— вышла новая версия страницы');
+  await reset();
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { token: x.pg && x.pg.token, avail: !!UPD.avail, shell: !!UPD.shell }; });
+  c = await calls();
+  ok(r.token === 'tok1' && r.avail && !r.shell, 'найдена новая страница, оболочка не нужна', r);
+  ok(c.check === 1 && c.fromUrl === 1, 'один запрос к GitHub и одно скачивание архива', c);
+
+  console.log('— окно «Обновить»: проверка при открытии и кнопка');
+  await reset();
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; window.__page.version = '1.7.99'; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 });
+  await p.waitForFunction(() => !document.querySelector('.upd .upd-busy'), null, { timeout: 5000 });
+  await settle(200);
+  c = await calls();
+  ok(c.check === 1 && c.fromUrl === 1, 'при открытии окна: один запрос и одно скачивание', c);
+  const planTxt = await ev(() => (document.querySelector('.upd-plan') || {}).textContent || '');
+  ok(/1\.7\.99/.test(planTxt), 'окно пишет, что вышла версия 1.7.99', planTxt.slice(0, 120));
+  await ev(() => document.getElementById('upd-go').click());
+  await settle(600);
+  c = await calls();
+  ok(c.apply.length === 1 && c.apply[0] === 'tok1', 'кнопка «Обновить» ставит кандидата из проверки при открытии окна', c);
+  ok(c.check === 1 && c.fromUrl === 1, 'после нажатия новых запросов к GitHub и скачиваний нет', c);
+
+  console.log('— кнопка нажата, пока идёт проверка при открытии окна');
+  await reset();
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; window.__delay = 400; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 });
+  await ev(() => document.getElementById('upd-go').click());
+  await p.waitForFunction(() => window.__calls.apply.length >= 1, null, { timeout: 8000 });
+  c = await calls();
+  ok(c.fromUrl === 1 && c.check === 1 && c.apply[0] === 'tok1', 'нажатие ждёт проверку и не качает архив второй раз', c);
+
+  console.log('— после выбора файла или ссылки прежняя проверка недействительна');
+  await reset();
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 });
+  await p.waitForFunction(() => !document.querySelector('.upd .upd-busy'), null, { timeout: 5000 });
+  const st1 = await ev(() => { const el = document.querySelector('.upd-url input.mono'); return !!el; });
+  ok(st1, 'поле ссылки в окне есть');
+  await ev(async () => {
+    const det = document.querySelector('.upd-other'); if (det) det.open = true;
+    const inp = document.querySelectorAll('.upd-url input.mono')[1] || document.querySelector('.upd-url input.mono');
+    inp.value = 'https://example.com/x.zip'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    const btn = [...document.querySelectorAll('.upd-other .btn')].find(b => /Скачать|Fetch|Загрузить|Download/i.test(b.textContent)) || document.querySelectorAll('.upd-other .btn')[1];
+    btn.click();
+  });
+  await settle(500);
+  const before = await calls();
+  await ev(() => document.getElementById('upd-go').click());
+  await settle(700);
+  c = await calls();
+  ok(c.fromUrl > before.fromUrl, 'после «своей» ссылки кнопка «Обновить» проверяет GitHub заново (кандидат оболочки теперь другой)', [before, c]);
+
+  console.log('— вышла новая оболочка (новая линия, ставится сама)');
+  await reset();
+  await ev(() => { Object.assign(window.__rel, { latest: '1.8.0', tag: 'v1.8.0', newer: true, newLine: true, mode: 'installer' }); });
+  r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg, shell: !!UPD.shell, plan: (() => { const q = updPlan(x.pg, x.su); return { shAuto: q.shAuto, doPage: q.doPage, any: q.any }; })() }; });
+  c = await calls();
+  ok(r.pg === null && r.shell && r.plan.shAuto && !r.plan.doPage && r.plan.any, 'оболочка нужна и ставится сама, страница не нужна отдельно', r);
+  ok(c.fromUrl === 0, 'архив страницы не качается: страница приходит внутри установщика', c);
+  await ev(() => { openUpdateDialog(); });
+  await p.waitForSelector('#upd-go', { timeout: 5000 });
+  await p.waitForFunction(() => !document.querySelector('.upd .upd-busy'), null, { timeout: 5000 });
+  await ev(() => document.getElementById('upd-go').click());
+  await p.waitForFunction(() => window.__calls.shApply >= 1, null, { timeout: 8000 });
+  c = await calls();
+  ok(c.dl === 1 && c.shApply === 1 && c.apply.length === 0 && c.fromUrl === 0, 'скачан установщик и запущена замена, архив страницы не трогали', c);
+
+  console.log('— новая оболочка, которую человек ставит сам (portable): страница обновляется сразу');
+  await reset();
+  await ev(() => { Object.assign(window.__rel, { latest: '1.8.0', tag: 'v1.8.0', newer: true, newLine: true, mode: 'portable' }); });
+  r = await ev(async () => { const x = await updCheckBoth(); const q = updPlan(x.pg, x.su); return { tok: x.pg && x.pg.token, shFile: q.shFile, doPage: q.doPage }; });
+  c = await calls();
+  ok(r.tok === 'tok1' && r.shFile && r.doPage && c.fromUrl === 1, 'файл оболочки скачивается, страница тоже проверена один раз', [r, c]);
+
+  console.log('— сбой одной из проверок не мешает другой');
+  await reset();
+  await ev(() => { window.__fail.check = 'su-net'; window.__rel.latest = '1.7.99'; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { tok: x.pg && x.pg.token, suErr: x.suErr && x.suErr.message, su: x.su }; });
+  c = await calls();
+  ok(r.tok === 'tok1' && r.suErr === 'su-net' && r.su === null, 'GitHub не ответил оболочке: страница проверяется по-старому (скачиванием архива)', r);
+  ok(c.fromUrl === 1, 'архив скачан один раз', c);
+  await reset();
+  await ev(() => { window.__fail.fromUrl = 'http-fail'; window.__rel.latest = '1.7.99'; window.__rel.newer = true; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg, pgErr: x.pgErr && x.pgErr.message, su: !!x.su }; });
+  ok(r.pg === null && r.pgErr === 'http-fail' && r.su, 'архив не скачался: ошибка страницы видна, оболочка проверена', r);
+  await reset();
+  await ev(() => { window.__fail.check = 'su-http'; window.__fail.fromUrl = 'http-fail'; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { pg: x.pg, pgErr: !!x.pgErr, suErr: !!x.suErr }; });
+  ok(r.pg === null && r.pgErr && r.suErr, 'обе проверки упали: обе ошибки переданы окну', r);
+  await reset();
+  await ev(() => { window.__fail.check = 'su-http'; });
+  await ev(async () => { try { await updRelease(true); } catch (e) { } });
+  await ev(() => { window.__fail = {}; });
+  const memo = await ev(async () => { const a = await updRelease(); return !!a; });
+  ok(memo, 'сбой запроса не запоминается: следующий запрос пробует снова');
+
+  console.log('— прочее');
+  await reset();
+  await ev(() => { S.updRepo = 'someone/else'; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { tok: x.pg && x.pg.token }; });
+  c = await calls();
+  ok(r.tok === 'tok1' && c.fromUrl === 1, 'чужой репозиторий: описание выпуска оболочки к нему не относится, архив скачивается как раньше', [r, c]);
+  await reset();
+  await ev(() => { const s = DESK.shellUpdate; window.__saveSu = s; DESK.shellUpdate = undefined; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { tok: x.pg && x.pg.token, su: x.su }; });
+  c = await calls();
+  ok(r.tok === 'tok1' && r.su === null && c.fromUrl === 1 && c.check === 0, 'старая оболочка без обновления оболочки: работает как раньше', [r, c]);
+  await ev(() => { DESK.shellUpdate = window.__saveSu; });
+  await reset();
+  await ev(() => { window.__page.cmp = 0; window.__rel.latest = '1.7.99'; });
+  r = await ev(async () => { const x = await updCheckBoth(); return { avail: UPD.avail, pg: !!x.pg }; });
+  ok(r.pg && r.avail === null, 'архив той же сборки: найден, но «обновление доступно» не показывается', r);
+
+  console.log('— тихая проверка при запуске');
+  await reset();
+  await ev(() => { window.__rel.latest = '1.7.99'; window.__rel.newer = true; S.updChecked = 0; updAutoStart(); updShellAuto(); });
+  await p.waitForFunction(() => window.__calls.fromUrl.length >= 1, null, { timeout: 12000 });
+  await settle(3500);
+  c = await calls();
+  const seen = await ev(() => ({ avail: !!UPD.avail, seen: S.updSeen }));
+  ok(c.check === 1 && c.fromUrl === 1, 'при запуске страница и оболочка вместе делают один запрос и одно скачивание', c);
+  ok(seen.avail && seen.seen === '20261201.1200', 'сообщение о новой версии запомнено один раз на сборку', seen);
+  await reset();
+  await ev(() => { S.updChecked = 0; updAutoStart(); updShellAuto(); });
+  await settle(10500);
+  c = await calls();
+  ok(c.check === 1 && c.fromUrl === 0, 'при запуске без новой версии: один запрос, архив не качается', c);
+
+  done(errors);
+  await close();
+})().catch(e => { console.log('СБОЙ ТЕСТА', e); process.exit(2); });
