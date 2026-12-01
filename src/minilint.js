@@ -27,6 +27,8 @@ Object.assign(D, {
   'ml.dollar': ['Строка {0}: присваивание без «$» в начале: {1}', 'Line {0}: an assignment without "$" at the start: {1}'],
   'ml.interp': ['Строка {0}: в тексте стоит «[{2}]», а имени «{2}» в проекте нет. Ren\'Py попытается подставить значение и остановит игру ошибкой NameError. Если это ремарка или просто скобка, пишите «[[». Если имя задано вне проекта, добавьте его в «Переменные»: {1}', 'Line {0}: the text has “[{2}]”, but there is no name “{2}” in the project. Ren\'Py will try to substitute its value and stop the game with a NameError. If it is a stage note or just a bracket, write “[[”. If the name is defined outside the project, add it to Variables: {1}'],
   'ml.inq': ['Строка {0}: внутри реплики стоят прямые кавычки ". Ren\'Py решит, что реплика кончилась раньше, и остановится с синтаксической ошибкой. Поставьте перед внутренней кавычкой «\\» (\\") или возьмите «ёлочки»: {1}', 'Line {0}: straight quotes " inside the line. Ren\'Py will think the line ended early and stop with a syntax error. Put a backslash before the inner quote (\\") or use «guillemets»: {1}'],
+  'ml.orphan': ['Строка {0}: «{2}» без «if» на том же уровне отступа. Ren\'Py остановится с синтаксической ошибкой. Перед «{2}» должен стоять «if» (или «elif») с таким же отступом: {1}', 'Line {0}: “{2}” without an “if” at the same indent level. Ren\'Py will stop with a syntax error. “{2}” must come right after an “if” (or “elif”) with the same indent: {1}'],
+  'ml.orphan2': ['Строка {0}: «{2}» без «if» на том же уровне отступа. Ren\'Py остановится с синтаксической ошибкой. Ближайший «if» на строке {3} стоит левее: сдвиньте «{2}» (и его блок) на уровень этого «if»: {1}', 'Line {0}: “{2}” without an “if” at the same indent level. Ren\'Py will stop with a syntax error. The nearest “if” on line {3} is further left: move “{2}” (and its block) to that “if” level: {1}'],
   'ml.more': ['…и ещё {0} находок такого рода в этой главе', '…and {0} more findings of this kind in this chapter'],
   'ml.fix': ['Исправить в главе', 'Fix in this chapter'],
 });
@@ -218,6 +220,7 @@ function mlLint(lines, known) {
   const add = (r, code, level, extra) => out.push(Object.assign({ line: r.i + 1, code, level, text: lines[r.i] }, extra || {}));
   const stack = [];                                        // уровни отступов
   let prev = null, foreign = -1, open = null, openAt = null;
+  const sib = {};                                          // отступ → { w: первое слово последней команды на этом уровне, line: её строка }
   for (const r of recs) {
     const raw = r.raw;
     for (const f of r.find) add(r, f.code, f.code === 'unclosed' ? 'error' : 'warn');
@@ -247,6 +250,17 @@ function mlLint(lines, known) {
     if (prev && prev.opener && ind <= prev.ind) add(prev.r, 'noblock', 'error');
     /* что за команда */
     const first = (/^[A-Za-z_][\w]*/.exec(code) || [''])[0];
+    /* «else» и «elif» должны идти сразу за «if» или «elif» с тем же отступом */
+    for (const k of Object.keys(sib)) if (+k > ind) delete sib[k];
+    if (first === 'else' || first === 'elif') {
+      const last = sib[ind];
+      if (!last || (last.w !== 'if' && last.w !== 'elif')) {
+        let near = 0;
+        for (const k of Object.keys(sib).map(Number).sort((a, b) => b - a)) if (k < ind && (sib[k].w === 'if' || sib[k].w === 'elif')) { near = sib[k].line; break; }
+        add(r, 'orphan', 'error', { arg: first, near });
+      }
+    }
+    sib[ind] = { w: first, line: r.i + 1 };
     const endsColon = /:\s*$/.test(code);
     const b = mlBalance(code);
     if (b.bad) add(r, 'paren', 'error');
@@ -283,6 +297,7 @@ function mlMessage(f) {
   switch (f.code) {
     case 'tagmis': case 'tagopen': return t('ml.' + f.code, f.line, f.arg);
     case 'interp': return t('ml.interp', f.line, q, f.arg);
+    case 'orphan': return f.near ? t('ml.orphan2', f.line, q, f.arg, f.near) : t('ml.orphan', f.line, q, f.arg);
     case 'colon': return t('ml.colon', f.line, f.extra, q);
     case 'nbsp': return t('ml.nbsp', f.line, JSON.stringify(q).slice(1, -1).replace(new RegExp('[' + ML_UNI_SP + ']', 'g'), '␣'));
     case 'indent': case 'dedent': case 'noblock': case 'eq': case 'inq': case 'paren': case 'unknown': case 'dollar': case 'curly': case 'unclosed': case 'multiline': case 'bracket': case 'brace':
