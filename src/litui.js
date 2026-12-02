@@ -405,7 +405,7 @@ function laRuleDlg(c, rule) {
       }, 150);
     };
     pat.addEventListener('input', upd); upd();
-    setTimeout(() => name.focus(), 30);
+    focusSoon(name);
     return h('div', { class: 'dlg-body' }, h('h3', t('la.r.dlg')), field(t('la.r.name'), name), field(t('la.r.kind'), kind), field(t('la.r.pat'), pat, ''), hint, field(t('la.r.max'), max), test,
       h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => m.close() }, t('c.cancel')), save));
   } });

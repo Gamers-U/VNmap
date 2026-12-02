@@ -32,6 +32,9 @@ Object.assign(D, {
   'pl.novars': ['Переменных пока нет', 'No variables yet'],
   'pl.nolog': ['Пока пусто', 'Nothing yet'],
   'pl.nowarn': ['Замечаний нет', 'No warnings'],
+  'pl.warn.copy': ['Скопировать замечания', 'Copy warnings'],
+  'pl.warn.copied': ['Замечания скопированы', 'Warnings copied'],
+  'pl.warn.fail': ['Не удалось скопировать', 'Could not copy'],
   'pl.var.edit': ['Новое значение для «{0}»', 'New value for "{0}"'],
   'pl.var.hint': ['Число, True/False, текст в кавычках или выражение. Щёлкните по значению, чтобы изменить.', 'A number, True/False, quoted text or an expression. Click a value to change it.'],
   'pl.var.bad': ['Не удалось вычислить: {0}', 'Could not evaluate: {0}'],
@@ -505,7 +508,12 @@ function plSide(st) {
     body.scrollTop = body.scrollHeight; return;
   } else {
     if (!g.warns.length) body.append(h('div', { class: 'empty' }, t('pl.nowarn')));
-    for (const w of g.warns) body.append(h('div', { class: 'pl-w' }, icon('alert', 13), h('span', w)));
+    else body.append(h('div', { class: 'pl-wbar' }, h('button', { class: 'btn sm', type: 'button', 'data-k': 'warncopy', onclick: async () => toast(await copyText(g.warns.join('\n')) ? t('pl.warn.copied') : t('pl.warn.fail'), 2500) }, icon('copy', 13), t('pl.warn.copy'))));
+    for (const w of g.warns) {
+      const mm = /^\[([^\]]+)\]\s*([\s\S]*)$/.exec(w), hit = mm && st.byLabel ? st.byLabel.get(mm[1]) : null;   // «[метка] текст» → «Блок «Название»: текст» и кнопка «Показать на карте»
+      body.append(h('div', { class: 'pl-w' }, icon('alert', 13), h('span', hit ? t('pl.where', hit.b.title) + ': ' + mm[2] : w),
+        hit ? h('button', { class: 'btn icon sm', type: 'button', 'data-k': 'warngo', 'data-tip': t('bs.show'), onclick: () => { st.m.close(); focusNode(hit.b.id); } }, icon('target', 13)) : null));
+    }
   }
   body.scrollTop = keepScroll;
 }

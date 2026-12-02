@@ -427,6 +427,15 @@ function openModal({ cls = '', build, onClose, dismiss = true }) {
   MODALS.push(m);
   return m;
 }
+/* Переносит курсор в поле через ms мс, но не отбирает его, если человек уже встал в другое поле этого же окна. */
+function focusSoon(el, ms = 30) {
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const a = document.activeElement, box = el.closest('.modal');
+    if (a && a !== el && box && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    el.focus();
+  }, ms);
+}
 function modalHead(title, m, extra) {
   return h('div', { class: 'm-head' }, h('div', { class: 'm-title' }, title), extra || null, h('div', { class: 'grow' }),
     h('button', { class: 'btn icon', 'data-tip': t('c.close') + ' (Esc)', onclick: () => m.close() }, icon('x', 18)));

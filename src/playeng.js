@@ -451,6 +451,7 @@ function plAssign(t, v, G) {
   }
   throw new PlErr('нельзя присвоить');
 }
+class PlJumpSig { constructor(k, name) { this.k = k; this.name = name; } }   // renpy.jump / renpy.call: выход из python-кода к метке (не Error, как PlRndFork)
 class PlBrk extends PlErr { }
 class PlCont extends PlErr { }
 const plExecAll = (list, G) => { for (const x of list) plExec(x, G); };
@@ -490,11 +491,11 @@ function plStripComment(s) {
   return s;
 }
 /** Одна физическая строка: убирает комментарий, тройные кавычки превращает в обычные (внутренние кавычки экранируются).
- *  st = { dep, tri, cont } переходит из строки в строку: незакрытые скобки, тройные кавычки, «\\» в конце. */
+ *  st = { dep, tri, q, cont } переходит из строки в строку: незакрытые скобки, тройные кавычки, «\\» в конце. */
 function plScanPhys(line, st) {
-  let o = '', q = null, i = 0; const n = line.length;
+  let o = '', q = st.q || null, i = 0; const n = line.length;
   st.cont = false;
-  if (st.tri) { while (i < n && /\s/.test(line[i])) i++; }
+  if (st.tri || q) { while (i < n && /\s/.test(line[i])) i++; }
   while (i < n) {
     const c = line[i];
     if (st.tri) {
@@ -512,6 +513,7 @@ function plScanPhys(line, st) {
     else if (c === ')' || c === ']' || c === '}') { if (st.dep > 0) st.dep--; }
     o += c; i++;
   }
+  st.q = q;   // обычная строка в кавычках, как и в Ren'Py, может продолжаться на следующей строке
   if (!st.tri && !q && /\\\s*$/.test(o)) { o = o.replace(/\\\s*$/, ''); st.cont = true; }
   return o;
 }
@@ -521,15 +523,15 @@ function plLogicalLines(text, file) {
   const raw = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(r => r.replace(/\t/g, '    '));
   const out = [];
   for (let i = 0; i < raw.length; i++) {
-    const st = { dep: 0, tri: null, cont: false };
+    const st = { dep: 0, tri: null, q: null, cont: false };
     let body = plScanPhys(raw[i], st), j = i + 1;
-    while ((st.dep > 0 || st.tri || st.cont) && j < raw.length && j - i < 80) {
+    while ((st.dep > 0 || st.tri || st.q || st.cont) && j < raw.length && j - i < 80) {
       const piece = plScanPhys(raw[j], st);
       if (piece.trim()) body = body.replace(/\s+$/, '') + ' ' + piece.trim();
       j++;
     }
     const no = i + 1;
-    if (st.dep > 0 || st.tri || st.cont) { j = i + 1; body = plScanPhys(raw[i], { dep: 0, tri: null, cont: false }); }
+    if (st.dep > 0 || st.tri || st.q || st.cont) { j = i + 1; body = plScanPhys(raw[i], { dep: 0, tri: null, q: null, cont: false }); }
     body = body.replace(/\s+$/, '');
     if (body.trim()) {
       const ind = body.length - body.trimStart().length;
@@ -980,6 +982,7 @@ class PlGame {
         music: { play: () => null, stop: () => null, set_volume: () => null, register_channel: () => null, get_playing: () => null }, sound: { play: () => null, stop: () => null, set_volume: () => null },
         // ввод с клавиатуры плеер не показывает: подставляется значение по умолчанию (или «Игрок»), и об этом сказано в замечаниях
         input: (prompt, dflt) => { const v = typeof dflt === 'string' && dflt ? dflt : (typeof S !== 'undefined' && S.lang === 'en' ? 'Player' : 'Игрок'); G.warn('renpy.input: поле ввода в плеере не показывается, подставлено «' + v + '»'); return v; },
+        jump: l => { throw new PlJumpSig('jump', plStr(l)); }, call: l => { throw new PlJumpSig('call', plStr(l)); }, return_statement: () => { throw new PlJumpSig('return', ''); },
         variant: () => false, seen_label: () => false, loadable: () => false, get_screen: () => null, substitute: t => t, displayable: d => d,
       }, Object.fromEntries('redraw show_screen hide_screen call_screen transition with_statement save_persistent end_replay play show hide image free_memory take_screenshot checkpoint retain_after_load'.split(' ').map(n => [n, () => null]))),
       config: {}, gui: {}, preferences: {}, build: {}, _return: null,
@@ -1025,13 +1028,15 @@ class PlGame {
     this.disp = { layers: [], music: null };
     this.notices = []; this.fx = []; this.trans = null; this.quit = false; this.curLabel = ''; this.lastSay = null; this.over = false; this.pend = null;
     this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];
+    const bad = new Map();     // одинаковая причина → имена: «значения не вычислены (14): …» одной строкой, а не четырнадцатью
     for (const s of this.prog.inits) {
       try {
         const v = plEval(s.ast, this);
         if (s.once && this.has(s.name)) continue;
         plAssign(this.lhs(s.name), v, this);
-      } catch (e) { this.warn('значение «' + s.name + '» не вычислено: ' + (e.message || e)); }
+      } catch (e) { const m = String(e.message || e); if (!bad.has(m)) bad.set(m, []); bad.get(m).push(s.name); }
     }
+    for (const [m, names] of bad) this.warn(names.length === 1 ? 'значение «' + names[0] + '» не вычислено: ' + m : 'значения не вычислены (' + names.length + '): ' + names.slice(0, 6).map(n => '«' + n + '»').join(', ') + (names.length > 6 ? ', …' : '') + ': ' + m);
     if (this.initVars) for (const k of Object.keys(this.initVars)) this.vars[k] = plClone(this.initVars[k]);
   }
   /** Уже задано ли значение (для default): обычное имя или поле вроде persistent.x. */
@@ -1087,7 +1092,7 @@ class PlGame {
     return this.run();
   }
   eval(ast) { return plEval(ast, this); }
-  truthy(ast) { if (!ast) return false; try { return plTruthy(plEval(ast, this)); } catch (e) { if (e instanceof PlRndFork) throw e; this.warn('условие не вычислено: ' + (e.message || e)); return false; } }
+  truthy(ast) { if (!ast) return false; try { return plTruthy(plEval(ast, this)); } catch (e) { if (e instanceof PlRndFork) throw e; this.warn('условие' + (this.curStmt && this.curStmt.line ? ' (строка ' + this.curStmt.line + ')' : '') + ' не вычислено: ' + (e.message || e)); return false; } }
   popBase() {
     while (this.frames.length) { const f = this.frames.pop(); if (f.base) return f; }
     return null;
@@ -1123,6 +1128,13 @@ class PlGame {
         if (this.frames[this.frames.length - 1] === f && f.body[f.i] === s) f.i++;
       }
     }
+  }
+  /** renpy.jump / renpy.call / renpy.return_statement из python-кода: то же, что jump, call, return в сценарии. */
+  applySig(sig) {
+    if (sig.k === 'jump') { this.popBase(); this.pushBase(sig.name); }
+    else if (sig.k === 'call') this.pushBase(sig.name);
+    else { const b = this.popBase(); if (b) { const lb = this.baseLabel(); if (lb) this.curLabel = lb; } }
+    return null;
   }
   baseLabel() { for (let i = this.frames.length - 1; i >= 0; i--) if (this.frames[i].base) return this.frames[i].label; return ''; }
   pushBase(name) {
@@ -1167,9 +1179,15 @@ class PlGame {
       }
       case 'py': {
         if (!s.ast) s.ast = plParseStmt(s.code);
-        f.i++; plExec(s.ast, this); return null;
+        f.i++;
+        try { plExec(s.ast, this); } catch (e) { if (e instanceof PlJumpSig) return this.applySig(e); throw e; }
+        return null;
       }
-      case 'pyblock': { f.i++; for (const st of s.stmts) plExec(st, this); return null; }
+      case 'pyblock': {
+        f.i++;
+        try { for (const st of s.stmts) plExec(st, this); } catch (e) { if (e instanceof PlJumpSig) return this.applySig(e); throw e; }
+        return null;
+      }
       case 'if': {
         f.i++;
         for (const br of s.branches) if (this.truthy(br.cond)) { if (br.body.length) this.frames.push({ body: br.body, i: 0, base: false }); return null; }

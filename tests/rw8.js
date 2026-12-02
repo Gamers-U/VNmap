@@ -32,6 +32,11 @@ const { launch, ok, done } = require('./lib');
   const m3 = await play(['label start:', '    e "Раз."', '    $ x = (1 +', '    e "Два."', '    return'].join('\n'));
   ok(m3.says[0] === 'Раз.' && m3.warns.length >= 1, 'скобка, которая так и не закрылась, не съедает остаток файла: следующая реплика на месте, замечание есть', m3);
 
+  const m4 = await play(['label start:', '    narrador "Он замолчал и стал медленно', '    считать до десяти,', '    потом ещё раз."', '    narrador \'Одинарные\'', '    e "Дальше."', '    return'].join('\n'));
+  ok(m4.says[0] === 'Он замолчал и стал медленно считать до десяти, потом ещё раз.' && m4.says[1] === 'Одинарные' && m4.says[2] === 'Дальше.' && m4.warns.length === 0, 'обычная строка в кавычках, как и в Ren\'Py, может идти на нескольких строках: одна реплика, пробелы сжаты, без замечаний', m4);
+  const m5 = await play(['label start:', '    e "Раз."', '    e "Два.', '    return'].join('\n'));
+  ok(m5.says[0] === 'Раз.' && m5.warns.length >= 1, 'строка, которая так и не закрылась, не съедает остаток файла', m5);
+
   console.log('— стандартный gui.rpy и Ren\'Py-имена');
   const g1 = await play(['define gui.text_font = "x.ttf"', 'define bubble.frame = Frame("gui/bubble.png", 55, 55, 55, 95)', 'define bubble.properties = {"bubble": {"window_background": Transform("gui/bubble.png")}}', 'define bubble.expand_area = {"thought": (0, 0, 0, 0)}', 'define audio.t1 = "<loop 1.0>bgm.ogg"', 'define slow = Dissolve(1.0)', 'define flash = Fade(0.1, 0.0, 0.5, color="#fff")', 'default persistent.seen = 0', 'label start:', '    $ renpy.transition(dissolve)', '    $ renpy.show_screen("hud")', '    $ config.developer = True', '    $ name = renpy.input("Как тебя зовут?")', '    e "Привет, [name]. [persistent.seen]"', '    with slow', '    return'].join('\n'));
   ok(g1.says.length === 1 && g1.says[0] === 'Привет, Игрок. 0', 'стандартные define-строки и вызовы renpy.* идут без замечаний (кроме одного про поле ввода)', g1);
@@ -47,9 +52,46 @@ const { launch, ok, done } = require('./lib');
   const p3 = await play(['label start:', '    python:', '        n = 0', '        while True:', '            n += 1', '    e "дальше"', '    return'].join('\n'));
   ok(p3.says[0] === 'дальше' && p3.warns.some(w => /цикл while не кончается/.test(w)), 'бесконечный while останавливается с замечанием (после 100 000 кругов), игра не зависает и идёт дальше', p3);
 
+  console.log('— одинаковые замечания сворачиваются');
+  const k1 = await play(['init python:', '    def make(n):', '        return n', 'define a = make("a")', 'define b = make("b")', 'define c = make("c")', 'default d = make("d")', 'label start:', '    if make(1):', '        e "Раз."', '    e "Два."', '    return'].join('\n'));
+  ok(k1.warns.filter(w => /значения не вычислены \(4\): «a», «b», «c», «d»/.test(w)).length === 1 && k1.warns.filter(w => /не вычислено/.test(w) && /^значение/.test(w)).length === 0, 'четыре определения через функцию, которую плеер не выполняет, дают одно замечание со всеми именами', k1.warns);
+  ok(k1.warns.some(w => /условие \(строка 9\) не вычислено/.test(w)), 'у замечания про условие указана строка', k1.warns);
+
+  console.log('— renpy.jump / renpy.call / renpy.return_statement');
+  const j1 = await play(['default hp = 0', 'label start:', '    e "Старт."', '    $ renpy.call("sub")', '    e "После вызова, hp=[hp]."', '    python:', '        hp += 10', '        if hp > 5:', '            renpy.jump("finish")', '        hp = 999', '    e "Не должны сюда попасть."', 'label sub:', '    $ hp = 1', '    e "В подпрограмме."', '    return', 'label finish:', '    e "Финиш, hp=[hp]."', '    $ renpy.return_statement()', '    e "И сюда не попасть."'].join('\n'));
+  ok(j1.says.join('|') === 'Старт.|В подпрограмме.|После вызова, hp=1.|Финиш, hp=11.' && j1.warns.length === 0, 'renpy.call возвращается на следующий оператор, renpy.jump из python-блока обрывает блок и переходит на метку, renpy.return_statement() заканчивает игру', j1);
+
   console.log('— списки «из выражения»');
   const c1 = await play(['default nums = [1, 2, 3, 4, 5, 6]', 'default words = ["а", "бв", "где"]', 'label start:', '    python:', '        ev = [x * x for x in nums if x % 2 == 0]', '        pairs = [(a, b) for a in range(2) for b in range(2) if a != b]', '        lens = {w: len(w) for w in words}', '        st = {x % 3 for x in nums}', '        x = 99', '    e "[ev] [len(pairs)] [lens[\'где\']] [len(st)] [x] [sum(n for n in nums)] [any(n > 5 for n in nums)]"', '    return'].join('\n'));
   ok(c1.says[0] === '[4, 16, 36] 2 3 3 99 21 True' && c1.warns.length === 0, 'список с условием, два «for», словарь, множество, переменная цикла не портит одноимённую x, sum(… for …), any(… for …)', c1);
+
+  console.log('— вкладка «Замечания» плеера: кнопка «Скопировать»');
+  await ev(async () => {
+    setProject(emptyProject());
+    rpiApply(rpiBuild([{ name: 'script.rpy', text: 'label start:\n    $ x = unknown_fn(1)\n    e "Привет."\n    return' }], { arrows: false }), {});
+    const c = palCommands().find(c => /^(Плеер|Играть)/.test(c.title)); c.run();
+    await new Promise(r => setTimeout(r, 800));
+  });
+  await page.keyboard.press('h');
+  const cp = await ev(async () => {
+    await new Promise(r => setTimeout(r, 200));
+    document.querySelector('.pl-tab[data-k="warn"]').click();
+    await new Promise(r => setTimeout(r, 300));
+    const btn = document.querySelector('.pl-wbar button[data-k="warncopy"]');
+    let got = null; const old = window.copyText; window.copyText = async t => { got = t; return true; };
+    if (btn) btn.click();
+    await new Promise(r => setTimeout(r, 200)); window.copyText = old;
+    const rows = document.querySelectorAll('.pl-w').length;
+    const txt = (document.querySelector('.pl-w span') || {}).textContent || '';
+    const go = document.querySelector('.pl-w button[data-k="warngo"]');
+    if (go) go.click();
+    await new Promise(r => setTimeout(r, 300));
+    const closed = !document.querySelector('.pl-tab');
+    MODALS.slice().forEach(x => x.close());
+    return { btn: !!btn, rows, got, txt, go: !!go, closed };
+  });
+  ok(cp.btn && cp.rows >= 1 && /unknown_fn/.test(cp.got || ''), 'во вкладке «Замечания» есть кнопка «Скопировать замечания», она копирует их текстом', cp);
+  ok(/^Блок «[^»]+»: имя «unknown_fn» не определено/.test(cp.txt) && cp.go && cp.closed, 'вместо «[метка]» замечание называет блок; кнопка у замечания закрывает плеер и показывает блок на карте', cp);
 
   console.log('— замечаний не больше 400');
   const w1 = await ev(() => {
@@ -77,7 +119,16 @@ const { launch, ok, done } = require('./lib');
   const cl = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'changelog.json'), 'utf8'));
   const c70 = cl.find(x => x.v === '1.7.70');
   ok(c70 && (c70.fix || []).length >= 3 && c70.fix.every(x => x.length === 2 && !/[А-Яа-яЁё]/.test(x[1])), 'в «Что нового» есть записи 1.7.70 (русский и английский текст)', c70 && c70.fix && c70.fix.length);
-  ok(await ev(() => document.documentElement.innerHTML.includes('С 1.7.70')), 'в справке есть пояснение про 1.7.70');
+  const fcs = await ev(async () => {
+    const a = document.createElement('input'), b = document.createElement('input'); const m = openModal({ build: () => { const d = document.createElement('div'); d.append(a, b); return d; } });
+    focusSoon(a, 30); b.focus(); await new Promise(r => setTimeout(r, 120)); const stay = document.activeElement === b;
+    const c = document.createElement('input'); c.id = 'fs-c'; m.card.append(c); b.blur(); focusSoon(c, 30); await new Promise(r => setTimeout(r, 120)); const got = document.activeElement === c; m.close();
+    return { stay, got };
+  });
+  ok(fcs.stay && fcs.got, 'focusSoon: не отбирает курсор у поля, куда человек уже встал, и ставит его, когда никто не встал', fcs);
+  const c71 = cl.find(x => x.v === '1.7.71');
+  ok(c71 && (c71.fix || []).length === 4 && c71.fix.every(x => x.length === 2 && !/[А-Яа-яЁё]/.test(x[1])), 'в «Что нового» есть записи 1.7.71 (русский и английский текст)', c71 && c71.fix && c71.fix.length);
+  ok(await ev(() => document.documentElement.innerHTML.includes('С 1.7.70') && document.documentElement.innerHTML.includes('С 1.7.71')), 'в справке есть пояснение про 1.7.70 и 1.7.71');
 
   done(errors);
   await close();
