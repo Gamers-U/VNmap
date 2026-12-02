@@ -37,6 +37,7 @@ Object.assign(D, {
   'dgn.pr.integ.bad': ['повторов идентификаторов: {0}, стрелок в никуда: {1}, стартовый блок {2}', 'repeated ids: {0}, arrows to nowhere: {1}, start block {2}'], 'dgn.pr.start.ok': ['задан', 'set'], 'dgn.pr.start.no': ['не задан', 'not set'],
   'dgn.pr.file': ['Файл проекта', 'Project file'], 'dgn.pr.file.bound': ['привязан к файлу, {0}', 'bound to a file, {0}'], 'dgn.pr.file.none': ['не привязан к файлу (сохраните его: «Файл → Сохранить»)', 'not bound to a file (save it: "File → Save")'], 'dgn.pr.dirty': ['есть несохранённые изменения', 'unsaved changes'], 'dgn.pr.clean': ['всё сохранено', 'everything is saved'],
   'dgn.ai.sup': ['Связь с ИИ', 'AI link'], 'dgn.ai.sup.desktop': ['через оболочку, ключи хранит оболочка', 'through the shell, which keeps the keys'], 'dgn.ai.sup.web': ['прямо из браузера', 'directly from the browser'], 'dgn.ai.sup.old': ['оболочка старая и не умеет связываться с ИИ', 'the shell is old and cannot talk to AI services'],
+  'dgn.ai.roles': ['Модели по задачам', 'Models per task'], 'dgn.ai.roles.one': ['одна модель на всё', 'one model for everything'],
   'dgn.ai.prov': ['Выбранный поставщик', 'Chosen provider'], 'dgn.ai.prov.v': ['{0}, модель {1}', '{0}, model {1}'], 'dgn.ai.prov.none': ['не выбран', 'not chosen'], 'dgn.ai.model.none': ['не выбрана', 'not chosen'],
   'dgn.ai.key': ['Ключ', 'Key'], 'dgn.ai.key.yes': ['сохранён', 'saved'], 'dgn.ai.key.no': ['не сохранён', 'not saved'], 'dgn.ai.key.opt': ['не нужен или не сохранён (для локальных программ ключ необязателен)', 'not needed or not saved (a key is optional for local programs)'],
   'dgn.ai.enc': ['Хранение ключей', 'Key storage'], 'dgn.ai.enc.yes': ['зашифровано средствами системы', 'encrypted by the system'], 'dgn.ai.enc.no': ['системе не удалось включить шифрование: ключи лежат в файле с закрытыми правами, но без шифрования', 'the system could not enable encryption: keys are in a file with restricted rights, unencrypted'], 'dgn.ai.enc.web': ['в этом браузере открытым текстом (это особенность веб-версии)', 'in this browser as plain text (a web version limitation)'],
@@ -168,6 +169,7 @@ async function diagCollect() {
       if (!p) r.push(row('info', t('dgn.ai.prov'), t('dgn.ai.prov.none')));
       else {
         r.push(row('info', t('dgn.ai.prov'), t('dgn.ai.prov.v', t('ai.p.' + p.id + '.n'), aiModel(p.id) || t('dgn.ai.model.none'))));
+        r.push(row('info', t('dgn.ai.roles'), c.each ? AI_ROLES.map(k => { const R = aiRole(k), pr = aiProv(R.prov); return t('ai.rl.' + k) + ': ' + (pr ? t('ai.p.' + pr.id + '.n') : '?') + ' / ' + (R.model || '?'); }).join('; ') : t('dgn.ai.roles.one')));
         const has = aiHasKey(p.id), own = !!(p.own || p.keyOptional);
         r.push(row(has ? 'ok' : own ? 'info' : 'warn', t('dgn.ai.key'), has ? t('dgn.ai.key.yes') : own ? t('dgn.ai.key.opt') : t('dgn.ai.key.no')));
         if (has) {

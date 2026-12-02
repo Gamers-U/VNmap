@@ -223,7 +223,7 @@ function axuErrText(run) {
   const e = run.err || {};
   if (e.code === 'limit' || e.code === 'unreadable') return t('axu.e.' + e.code);
   if (e.code === 'crash') return t('axu.e.crash', e.msg || '');
-  return aiErrText(aiProv(aiCfg().prov), e);
+  return aiErrText(aiProv(aiRole('exec').prov), e);
 }
 const axuBusy = run => !!run && ['plan', 'run'].includes(run.phase);
 const axuNoun = k => t('rv.n.' + (AXU_NOUN[k] || 'node'));
@@ -269,10 +269,10 @@ function axuAskCard(run) {
 }
 function axuProvLine() {
   if (AX.run && AX.run.ext) return h('div', { class: 'hint axu-prov', id: 'axu-extmode' }, icon('chat', 13), ' ' + t('axu.ext.mode'));
-  const p = aiProv(aiCfg().prov), ready = aiReady();
+  const R = aiRole('exec'), p = aiProv(R.prov), ready = aiReady('exec');
   if (!ready) return h('div', { class: 'aic-setup axu-setup', id: 'axu-setup' }, h('b', t('aic.setup.t')), h('div', { class: 'hint' }, t('aic.setup.h')),
     h('button', { class: 'btn primary sm', type: 'button', id: 'axu-setup-btn', onclick: () => openSettingsWindow('ai') }, icon('sliders', 14), t('aic.setup.btn')));
-  return h('button', { class: 'aic-prov axu-prov', type: 'button', id: 'axu-prov', 'data-tip': t('aic.using.tip'), onclick: () => openSettingsWindow('ai') }, t('aic.using', t('ai.p.' + p.id + '.n'), aiModel(p.id) || '?'));
+  return h('button', { class: 'aic-prov axu-prov', type: 'button', id: 'axu-prov', 'data-tip': t('aic.using.tip'), onclick: () => openSettingsWindow('ai') }, t('aic.using', t('ai.p.' + p.id + '.n'), R.model || '?'));
 }
 
 /** Содержимое окна по состоянию задания. Возвращает { body[], foot[] }. */
@@ -281,7 +281,7 @@ function axuView() {
   body.push(axuProvLine());
   /* ---- нет задания ---- */
   if (!run) {
-    const sy = { sync: () => { const b = document.getElementById('axu-go'), e = document.getElementById('axu-ext'); if (b) b.disabled = !(AXU.draft.task.trim() && aiReady()); if (e) e.disabled = !AXU.draft.task.trim(); }, run: () => axuBegin(!aiReady()) };
+    const sy = { sync: () => { const b = document.getElementById('axu-go'), e = document.getElementById('axu-ext'); if (b) b.disabled = !(AXU.draft.task.trim() && aiReady('exec')); if (e) e.disabled = !AXU.draft.task.trim(); }, run: () => axuBegin(!aiReady('exec')) };
     body.push(h('div', { class: 'hint', style: { margin: '8px 0 10px' } }, t('axu.lead')));
     if (AXU.restoring) body.push(h('div', { class: 'empty small' }, t('drive.loading')));
     body.push(h('div', { class: 'lbl' }, t('axu.task')), axuTa('task', t('axu.task.ph'), 4, sy),
@@ -294,7 +294,7 @@ function axuView() {
         h('div', { class: 'hint' }, t('axu.ext.file.h'))));
     foot.push(h('div', { class: 'hint rv-fc' }, ''),
       h('button', { class: 'btn', id: 'axu-ext', type: 'button', 'data-tip': t('axu.ext.tip'), disabled: !AXU.draft.task.trim(), onclick: () => axuBegin(true) }, icon('chat', 15), t('axu.ext.btn')),
-      h('button', { class: 'btn primary', id: 'axu-go', type: 'button', disabled: !(AXU.draft.task.trim() && aiReady()), onclick: () => axuBegin() }, icon('wand', 15), t('axu.plan.btn')));
+      h('button', { class: 'btn primary', id: 'axu-go', type: 'button', disabled: !(AXU.draft.task.trim() && aiReady('exec')), onclick: () => axuBegin() }, icon('wand', 15), t('axu.plan.btn')));
     return { body, foot };
   }
   const todoN = axuTodo(run).length;
@@ -337,7 +337,7 @@ function axuView() {
   body.push(h('div', { class: 'rv-sum' }, h('b', { id: 'axu-todo' }, todoN ? t('axu.todo', todoN) : t('axu.todo.none')), h('span', { class: 'hint' }, ' · ' + t('axu.stat', run.stats.rounds, run.stats.calls, run.stats.writes)), axuTokText(run) ? h('span', { class: 'hint axu-tok', id: 'axu-tok', 'data-tip': t('axu.tok.tip') }, ' · ' + axuTokText(run)) : null));
   const j = axuJournal(run, false); if (j) body.push(j);
   if (run.phase !== 'error') {
-    const can = aiReady() || run.ext, sy = { sync: () => { const b = document.getElementById('axu-more-go'); if (b) b.disabled = !(AXU.draft.say.trim() && can); }, run: () => axuSay() };
+    const can = aiReady('exec') || run.ext, sy = { sync: () => { const b = document.getElementById('axu-more-go'); if (b) b.disabled = !(AXU.draft.say.trim() && can); }, run: () => axuSay() };
     body.push(h('div', { class: 'axu-more' }, h('div', { class: 'lbl' }, t('axu.more.h')), axuTa('say', t('axu.more.ph'), 2, sy),
       h('div', { class: 'row-actions left', style: { marginTop: '6px' } },
         h('button', { class: 'btn sm', id: 'axu-more-go', type: 'button', disabled: !(AXU.draft.say.trim() && can), onclick: () => axuSay() }, icon('wand', 13), t('axu.more.btn')),
@@ -358,9 +358,9 @@ function axuRepaint() {
   if (AXU.rm && !AXU.rm.m.closed) axuRvRender(AXU.rm);
 }
 async function axuBegin(ext) {
-  const task = (AXU.draft.task || '').trim(); if (!task || AX.run || (!ext && !aiReady())) return;
+  const task = (AXU.draft.task || '').trim(); if (!task || AX.run || (!ext && !aiReady('exec'))) return;
   if (!ext && !S.axConsent) {
-    const p = aiProv(aiCfg().prov);
+    const p = aiProv(aiRole('exec').prov);
     if (!await confirmDlg({ title: t('axu.consent.t'), text: t('axu.consent.p', t('ai.p.' + p.id + '.n')), ok: t('axu.consent.ok') })) return;
     S.axConsent = true; saveSettings();
   }
@@ -375,7 +375,7 @@ async function axuBegin(ext) {
 }
 async function axuSay(text) {
   const run = AX.run; const msg = String(text || AXU.draft.say || '').trim();
-  if (!run || !msg || !(aiReady() || run.ext)) return;
+  if (!run || !msg || !(aiReady('exec') || run.ext)) return;
   AXU.draft.say = ''; AXU.last = 'plan';
   const pr = axSay(msg); axuRepaint(); await pr; axuRepaint();
 }
@@ -478,7 +478,7 @@ async function axuRvGo(st, todo, A) {
   const sel = v => todo.filter(i => st.dec.get(i.key) === v), acc = sel('accept'), ret = sel('return'), rej = sel('reject');
   const L = rvLocal(), groups = rvGroups(ret, A, L);
   for (const g of groups) if (!(st.cmt.get(g.id) || '').trim()) { toast(t('rv.needc', g.title), 6000); return; }
-  if (ret.length && !(aiReady() || run.ext)) { toast(t('axu.rv.need'), 6500); return; }
+  if (ret.length && !(aiReady('exec') || run.ext)) { toast(t('axu.rv.need'), 6500); return; }
   st.busy = true; axuRvRender(st);
   try {
     let res = null;

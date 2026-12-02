@@ -3236,3 +3236,15 @@ html.has-winbar.wb-auto:not(.wb-peek) .wb-hot{display:block}
 .rs-snaps { margin-top: 14px; }
 .rs-snap { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
 .rs-snap-t { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+
+/* 1.7.72: модели по задачам и режимы помощника */
+.aic-modes{display:flex;gap:4px;padding:6px 10px 2px}
+.aic-mode{flex:1;border:1px solid var(--border);background:transparent;color:var(--text3);font:inherit;font-size:12px;padding:4px 8px;border-radius:8px;cursor:pointer}
+.aic-mode:hover{color:var(--text)}.aic-mode.on{background:var(--accent-soft,rgba(120,120,255,.14));border-color:var(--accent);color:var(--text)}
+.ai-set .ai-roles{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
+.ai-roles .ai-grp{margin:0 0 2px}.ai-rl-mode{display:flex;flex-wrap:wrap;gap:6px}
+.ai-rl{display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid var(--border)}
+.ai-rl-h{display:flex;flex-direction:column;gap:1px}.ai-rl-h b{font-size:13px}
+.ai-rl-f{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:6px;align-items:center}
+.ai-rl-s{margin:0}
+@media (max-width:560px){.ai-rl-f{grid-template-columns:1fr}}

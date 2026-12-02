@@ -26,18 +26,20 @@ const aiProv = id => AI_PROV.find(p => p.id === id) || null;
 const aiIsLocal = p => !!p && p.tag === 'local';
 
 /* ---------- настройки (не секреты): выбранный поставщик и модели. Ключи и адреса в программе живут в оболочке, в браузере здесь же ---------- */
+const AI_ROLES = ['code', 'text', 'exec'];
 let AI_CFG = null;
 const AIS = { st: null, models: {}, test: {} };           // st — состояние из оболочки; models — найденные списки; test — последний результат проверки
 function aiCfg() {
   if (AI_CFG) return AI_CFG;
   let j = {}; try { j = JSON.parse(lsGet(LS_AI) || '{}') || {}; } catch (e) { j = {}; }
   const o = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
-  AI_CFG = { prov: aiProv(j.prov) ? j.prov : '', model: o(j.model), bases: o(j.bases), keys: o(j.keys) };
+  const roles = {}; for (const k of AI_ROLES) { const r = o(o(j.roles)[k]); roles[k] = { prov: aiProv(r.prov) ? r.prov : '', model: String(r.model || '').trim().slice(0, 200) }; }
+  AI_CFG = { prov: aiProv(j.prov) ? j.prov : '', model: o(j.model), bases: o(j.bases), keys: o(j.keys), each: j.each === true, roles };
   return AI_CFG;
 }
 function aiSave() {
   const c = aiCfg();
-  lsSet(LS_AI, JSON.stringify({ prov: c.prov, model: c.model, bases: AID ? {} : c.bases, keys: AID ? {} : c.keys }));   // в программе ключей и адресов в хранилище страницы нет
+  lsSet(LS_AI, JSON.stringify({ prov: c.prov, model: c.model, each: c.each, roles: c.roles, bases: AID ? {} : c.bases, keys: AID ? {} : c.keys }));   // в программе ключей и адресов в хранилище страницы нет
 }
 async function aiRefresh() {
   if (!AID) return null;
@@ -53,12 +55,25 @@ function aiBase(id) {
 const aiModel = id => String(aiCfg().model[id] || '');
 function aiSetModel(id, m) { const c = aiCfg(); if (m) c.model[id] = String(m).trim(); else delete c.model[id]; aiSave(); }
 function aiSetProv(id) { const c = aiCfg(); c.prov = aiProv(id) ? id : ''; aiSave(); }
-/** Можно ли прямо сейчас писать выбранному поставщику (выбран, есть ключ или он не нужен, есть адрес и модель). */
-function aiReady() {
-  const c = aiCfg(), p = aiProv(c.prov); if (!p) return false;
+/* ---------- задачи (1.7.72): «одна модель на всё» или «своя модель на каждую задачу» ----------
+   code — помощник по коду и «Спросить ИИ» у ошибок; text — помощник для текста новеллы; exec — ИИ-исполнитель (работа с самим проектом по команде).
+   Пока выбрано «одна модель на всё», все три берут общий выбор (поставщик с галочкой и его модель); выбор по задачам при этом не стирается. */
+function aiSetEach(on) { const c = aiCfg(); c.each = !!on; aiSave(); }
+/** Кто отвечает за задачу: { prov, model, own }. Свой выбор задачи может менять поставщика, модель или оба; пустое берётся из общего выбора. */
+function aiRole(role) {
+  const c = aiCfg(), r = c.each && c.roles[role] ? c.roles[role] : null, id = r && r.prov ? r.prov : c.prov;
+  return { prov: id, model: String((r && r.model) || aiModel(id) || ''), own: !!(r && (r.prov || r.model)) };
+}
+function aiSetRole(role, prov, model) {
+  if (!AI_ROLES.includes(role)) return;
+  const c = aiCfg(); c.roles[role] = { prov: aiProv(prov) ? prov : '', model: String(model || '').trim().slice(0, 200) }; aiSave();
+}
+/** Можно ли прямо сейчас писать выбранному поставщику (выбран, есть ключ или он не нужен, есть адрес и модель). role — для какой задачи (без него общий выбор). */
+function aiReady(role) {
+  const c = aiCfg(), R = role ? aiRole(role) : null, p = aiProv(R ? R.prov : c.prov); if (!p) return false;
   if (aiSupport() === 'oldshell') return false;
   if (!p.own && !aiHasKey(p.id)) return false;
-  return !!aiBase(p.id) && !!aiModel(p.id);
+  return !!aiBase(p.id) && !!(R ? R.model : aiModel(p.id));
 }
 
 /* ---------- адрес и ключ ---------- */
@@ -194,8 +209,12 @@ function aiParseModels(p, text) {
   return ids;
 }
 /** Какую модель взять, если человек ещё не выбрал: подходящую по смыслу, из устойчивых (не preview/exp), самую новую по номеру. */
-function aiPickModel(p, list) {
+function aiPickModel(p, list, role) {
   if (!list || !list.length) return '';
+  if (role === 'text') {                                     // для текста модели «для кода» не берём, если есть другие
+    const other = list.filter(x => !/coder|code/i.test(x));
+    if (other.length) { list = other; if (p.pref && /coder/i.test(p.pref.source)) p = Object.assign({}, p, { pref: null }); }
+  }
   const hit = p.pref ? list.filter(x => p.pref.test(x)) : [];
   const pool = hit.length ? hit : list;
   const stable = pool.filter(x => !/preview|exp|beta|latest|\d{4}-\d{2}-\d{2}|-\d{4,}$/i.test(x));

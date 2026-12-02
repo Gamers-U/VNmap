@@ -116,7 +116,7 @@ const axEmit = () => { for (const f of AX.subs) { try { f(AX.run); } catch (e) {
 function axNewRun(task, o) {
   const snap = axSnapshot(P);
   return { id: uid('ax'), task: String(task).slice(0, 4000), phase: 'idle', Q: snap.Q, ai: snap.ai, base: rvLocal(), puid: P.uid || '', dis: {}, msgs: [], log: [], plan: null, answer: '', err: null, at: Date.now(), ac: null, pendingAsk: null, stop: false,
-    mode: 'plan', phaseRounds: 0, stats: { rounds: 0, calls: 0, writes: 0, sent: 0, got: 0 }, model: o && o.ext ? 'chat' : aiCfg().prov + ' / ' + (aiModel(aiCfg().prov) || ''), fails: 0, ext: !!(o && o.ext), extWait: null, extSent: 0, extPhase: '', extShort: !!(o && o.short) };
+    mode: 'plan', phaseRounds: 0, stats: { rounds: 0, calls: 0, writes: 0, sent: 0, got: 0 }, model: o && o.ext ? 'chat' : aiRole('exec').prov + ' / ' + (aiRole('exec').model || ''), fails: 0, ext: !!(o && o.ext), extWait: null, extSent: 0, extPhase: '', extShort: !!(o && o.short) };
 }
 const axPhaseOf = run => (run.phase === 'plan' || run.phase === 'plan-ready' || run.phase === 'idle' ? 'plan' : 'run');
 /** Сколько правок в копии по сравнению с живым проектом на начало запуска. */
@@ -189,9 +189,9 @@ async function axRound(run) {
   run.stats.sent += sys.length + msgs.reduce((s, x) => s + x.content.length, 0);
   run.stats.tin = (run.stats.tin != null ? run.stats.tin : Math.round((run.stats.sent - sys.length - msgs.reduce((s, x) => s + x.content.length, 0)) / 2.8)) + aiTokEst(sys) + msgs.reduce((s, x) => s + aiTokEst(x.content), 0);
   axEmit();
-  const cfg = aiCfg();
+  const R = aiRole('exec');
   let r;
-  try { r = run.ext ? await axExtChat(run, phase, sys, msgs) : await axChat({ provider: cfg.prov, model: aiModel(cfg.prov), system: sys, messages: msgs, maxTokens: AX_LIM.maxTokens, signal: run.ac.signal }); }
+  try { r = run.ext ? await axExtChat(run, phase, sys, msgs) : await axChat({ provider: R.prov, model: R.model, system: sys, messages: msgs, maxTokens: AX_LIM.maxTokens, signal: run.ac.signal }); }
   catch (e) { console.warn('ax:', e); r = { ok: false, err: { code: 'crash', msg: String(e && e.message || e).slice(0, 200) } }; }
   if (run.stop || (r && r.aborted)) { run.phase = 'stopped'; return 'stop'; }
   if (!r || !r.ok) { run.err = r && r.err ? r.err : { code: 'unknown' }; run.phase = 'error'; return 'stop'; }

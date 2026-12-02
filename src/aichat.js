@@ -43,10 +43,16 @@ Object.assign(D, {
   'aic.done.snip': ['Сниппет «{0}» добавлен в библиотеку.', 'The snippet "{0}" was added to the library.'],
   'aic.done.custom': ['«Свой код» «{0}» добавлен.', 'Own code "{0}" was added.'],
   'aic.fail.new': ['Не удалось создать файл.', 'Could not create the file.'], 'aic.fail.snip': ['Не удалось добавить сниппет (возможно, он уже есть или библиотека полна).', 'Could not add the snippet (it may already exist, or the library is full).'],
+  'aic.mode.code': ['Код', 'Code'], 'aic.mode.text': ['Текст', 'Text'],
+  'aic.mode.code.tip': ['Помощник по коду: экраны, сниппеты, ошибки. Текст новеллы он не пишет.', 'The code helper: screens, snippets, errors. It does not write the novel text.'],
+  'aic.mode.text.tip': ['Помощник для текста: реплики, описания, черновики сцен. Работает на модели, выбранной для задачи «Текст».', 'The text helper: lines, descriptions, scene drafts. It runs on the model chosen for the "Text" task.'],
+  'aic.ph.text': ['Что написать? Например: «перепиши реплику мягче»', 'What to write? For example: "rewrite the line softer"'],
+  'aic.note.text': ['Правила по содержанию задаёт выбранная модель и её поставщик, программа от себя ничего не добавляет. Изменения попадают в проект только после вашего «Применить».', 'Content rules are set by the chosen model and its provider; the app adds nothing of its own. Changes reach the project only after you press Apply.'],
+  'aic.empty.text': ['Опишите, что нужно написать или поправить: «перепиши эту сцену грустнее», «придумай реплику, после которой герой уходит». Выделите кусок скрипта в редакторе, и помощник увидит именно его.', 'Describe what to write or fix: "rewrite this scene sadder", "think of a line after which the hero leaves". Select a piece of the script in the editor and the helper will see exactly it.'],
   'aic.fail.custom': ['Не удалось добавить «Свой код» (такой уже есть или достигнут предел).', 'Could not add own code (it already exists, or the limit is reached).'],
 });
 
-const AICH = { msgs: [], seq: 0 };                 // переписка живёт, пока открыта страница (закрытие окна редактора её не стирает)
+const AICH = { mode: 'code', hist: { code: [], text: [] }, seq: 0, get msgs() { return this.hist[this.mode]; } };                 // переписка живёт, пока открыта страница (закрытие окна редактора её не стирает)
 const AIC_HIST = 12, AIC_FILE_MAX = 40000, AIC_SEL_MAX = 24000, AIC_PROJ_MAX = 3500;
 
 /** Инструкция помощнику: что он умеет, чего не делает и как оформляет ответ. */
@@ -55,7 +61,7 @@ function aiSystem() {
     'Ты помощник по коду в программе для создания визуальных новелл на Ren\'Py (движок на Python 3).',
     'Ты помогаешь с кодом: сниппеты, экраны (screen), стили и преобразования (transform), мини-игры, функции на Python, настройки, поиск причины ошибки, рутинные правки и поиск нужного места в коде.',
     'Правила:',
-    '1. Не пиши и не переписывай текст новеллы: реплики, описания, сюжет, названия глав. Если об этом просят, откажись одной вежливой фразой и предложи помочь с кодом. Текст, который уже есть в присланном коде, оставляй как есть.',
+    '1. Не пиши и не переписывай текст новеллы: реплики, описания, сюжет, названия глав. Если об этом просят, откажись одной вежливой фразой и предложи помочь с кодом (для текста у человека есть режим «Текст» над перепиской). Текст, который уже есть в присланном коде, оставляй как есть.',
     '2. Отвечай на языке, на котором спросил человек, коротко и по делу.',
     '3. Код давай в блоках с тройными обратными кавычками и именем языка: ```renpy или ```python. Один блок это одно законченное изменение, которое можно вставить как есть. Не сокращай код вставками вроде «остальной код без изменений».',
     '4. Если правишь присланный фрагмент, верни его целиком в одном блоке, а не отдельные строки. Для нового файла или сниппета назови подходящее имя в тексте перед блоком.',
@@ -64,6 +70,20 @@ function aiSystem() {
     '7. Если прислана ошибка: сначала объясни причину простыми словами (одно-три предложения), потом дай исправление. Файлы в game/story/ программа собирает сама из блоков карты: если ошибка в них, скажи, какую строку скрипта главы поправить, и покажи исправленные строки. Чини только сломанное (тег, кавычку, отступ, имя метки), слова реплик не меняй.',
   ].join('\n');
 }
+/** Инструкция помощнику в режиме «Текст» (1.7.72): пишет и правит художественный текст автора. Своих правил о содержании программа не добавляет. */
+function aiSystemText() {
+  return [
+    'Ты помощник автора визуальной новеллы на Ren\'Py: помогаешь писать и править художественный текст. Реплики героев, слова рассказчика, описания, названия, варианты развилок и концовок, черновики сцен.',
+    'Правила:',
+    '1. Пиши на языке, на котором спросил автор или на котором написан присланный текст. Держи тон, жанр, имена героев и манеру речи каждого героя.',
+    '2. Содержание и жанр определяет автор. Пиши в том тоне и жанре, который он задал, без приписок, назиданий и напоминаний, что ты нейросеть.',
+    '3. Готовые строки для игры давай в блоке с тройными обратными кавычками и именем языка renpy, в формате Ren\'Py: тег героя и реплика в кавычках (например: e "Привет."), слова рассказчика просто в кавычках. Теги героев бери из присланного файла или сводки проекта; не придумывай код, если о нём не просили.',
+    '4. Если просят несколько вариантов, дай их пронумерованным списком, каждый в своём блоке.',
+    '5. Ты ничего не меняешь сам: человек видит твой ответ и сам решает, применять ли его.',
+    '6. Если не хватает данных (кто говорит, что за сцена), задай один короткий вопрос.',
+  ].join('\n');
+}
+const aiSystemFor = mode => (mode === 'text' ? aiSystemText() : aiSystem());
 /** Обрезает длинный текст по строке; cut — сколько было и сколько оставлено. */
 function aiClip(text, max) {
   text = String(text || '');
@@ -264,24 +284,35 @@ function aiPanel(host) {
   const box = h('div', { class: 'aic', id: 'aic' });
   const msgsEl = h('div', { class: 'aic-msgs scroll', id: 'aic-msgs' });
   const ctxEl = h('div', { class: 'aic-ctx', id: 'aic-ctx' });
-  const ta = h('textarea', { class: 'inp aic-ta', id: 'aic-ta', rows: 2, placeholder: t('aic.ph'), spellcheck: 'false' });
+  const ta = h('textarea', { class: 'inp aic-ta', id: 'aic-ta', rows: 2, placeholder: t(AICH.mode === 'text' ? 'aic.ph.text' : 'aic.ph'), spellcheck: 'false' });
   const sendBtn = h('button', { class: 'btn primary icon', type: 'button', id: 'aic-send', 'data-tip': t('aic.send'), 'aria-label': t('aic.send') }, icon('up', 16));
   const provEl = h('button', { class: 'aic-prov', type: 'button', id: 'aic-prov', 'data-tip': t('aic.using.tip'), onclick: () => openSettingsWindow('ai') });
   const setupEl = h('div', { class: 'aic-setup', id: 'aic-setup' });
   const sizeEl = h('div', { class: 'aic-size', id: 'aic-size' });
+  const modeBtn = k => h('button', { class: 'aic-mode' + (AICH.mode === k ? ' on' : ''), type: 'button', id: 'aic-mode-' + k, 'aria-pressed': String(AICH.mode === k), 'data-tip': t('aic.mode.' + k + '.tip'), onclick: () => setMode(k) }, t('aic.mode.' + k));
+  const modesEl = h('div', { class: 'aic-modes', id: 'aic-modes' }, modeBtn('code'), modeBtn('text'));
+  const noteEl = h('div', { class: 'aic-note hint', id: 'aic-note' }, t(AICH.mode === 'text' ? 'aic.note.text' : 'aic.note'));
   const head = h('div', { class: 'aic-head' }, icon('wand', 15), h('b', t('aic.title')), h('span', { class: 'grow' }),
     h('button', { class: 'btn icon sm', type: 'button', id: 'aic-clear', 'data-tip': t('aic.clear'), 'aria-label': t('aic.clear'), onclick: async () => { if (!AICH.msgs.length) return; if (!await confirmDlg({ title: t('aic.clear.q'), ok: t('aic.clear'), danger: true })) return; stop(); AICH.msgs.length = 0; st.applied.clear(); paintMsgs(); } }, icon('trash', 14)),
     h('button', { class: 'btn icon sm', type: 'button', id: 'aic-close', 'data-tip': t('aic.close'), 'aria-label': t('aic.close'), onclick: () => host.onClose && host.onClose() }, icon('x', 14)));
-  box.append(head, provEl, setupEl, msgsEl, ctxEl, h('div', { class: 'aic-in' }, ta, sendBtn), h('div', { class: 'aic-note hint' }, t('aic.note')));
+  box.append(head, modesEl, provEl, setupEl, msgsEl, ctxEl, h('div', { class: 'aic-in' }, ta, sendBtn), noteEl);
 
-  const prov = () => aiProv(aiCfg().prov);
+  const prov = () => aiProv(aiRole(AICH.mode).prov);
   const paintProv = () => {
-    const p = prov(), ready = aiReady();
+    const p = prov(), ready = aiReady(AICH.mode), R = aiRole(AICH.mode);
     provEl.hidden = !p; setupEl.hidden = ready;
-    if (p) provEl.textContent = t('aic.using', t('ai.p.' + p.id + '.n'), aiModel(p.id) || '?');
+    if (p) provEl.textContent = t('aic.using', t('ai.p.' + p.id + '.n'), R.model || '?');
     setupEl.replaceChildren(...(ready ? [] : [h('b', t('aic.setup.t')), h('div', { class: 'hint' }, t('aic.setup.h')), h('button', { class: 'btn primary sm', type: 'button', id: 'aic-setup-btn', onclick: () => openSettingsWindow('ai') }, icon('sliders', 14), t('aic.setup.btn'))]));
     sendBtn.disabled = !ready && !st.busy;
   };
+  /** Режим «Код» или «Текст»: у каждого своя переписка, свой системный текст и своя модель (если выбраны модели по задачам). */
+  function setMode(k) {
+    if (k === AICH.mode || st.busy) return;
+    AICH.mode = k; st.applied.clear();
+    for (const b of modesEl.children) { const on = b.id === 'aic-mode-' + k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    ta.placeholder = t(k === 'text' ? 'aic.ph.text' : 'aic.ph'); noteEl.textContent = t(k === 'text' ? 'aic.note.text' : 'aic.note');
+    paintProv(); paintBusy(); paintMsgs(); paintCtx();
+  }
   /* что уйдёт: выделение, файл, сводка проекта; галочки запоминаются на время работы окна */
   function ctxItems() {
     const items = st.extra.map(x => ({ ...x, on: st.on[x.id] !== undefined ? st.on[x.id] : x.on !== false })), sel = host.sel ? host.sel() : null, f = host.file ? host.file() : null, lang = f && f.lang && f.lang !== 'text' ? f.lang : '';
@@ -306,7 +337,7 @@ function aiPanel(host) {
   }
   /** «Уйдёт примерно N токенов»: вопрос и контекст, прежняя переписка, служебная инструкция. */
   function paintSize(items) {
-    const api = aiApiMessages(AICH.msgs.filter(m => !m.busy).concat([{ id: 0, role: 'user', text: ta.value.trim() || '…' }]), items || ctxItems()), z = aiReqSize(api, aiSystem());
+    const api = aiApiMessages(AICH.msgs.filter(m => !m.busy).concat([{ id: 0, role: 'user', text: ta.value.trim() || '…' }]), items || ctxItems()), z = aiReqSize(api, aiSystemFor(AICH.mode));
     sizeEl.className = 'aic-size ' + z.level; sizeEl.textContent = aiSizeText(z);
   }
   function showCtx() {
@@ -328,7 +359,7 @@ function aiPanel(host) {
   }
   function paintMsgs(keepScroll) {
     const near = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 60;
-    msgsEl.replaceChildren(...(AICH.msgs.length ? AICH.msgs.map(msgEl) : [h('div', { class: 'aic-empty hint' }, t('aic.empty'))]));
+    msgsEl.replaceChildren(...(AICH.msgs.length ? AICH.msgs.map(msgEl) : [h('div', { class: 'aic-empty hint' }, t(AICH.mode === 'text' ? 'aic.empty.text' : 'aic.empty'))]));
     if (!keepScroll || near) msgsEl.scrollTop = msgsEl.scrollHeight;
   }
   function paintLast() {
@@ -342,13 +373,13 @@ function aiPanel(host) {
   function paintBusy() {
     sendBtn.replaceChildren(icon(st.busy ? 'stop' : 'up', 16)); sendBtn.classList.toggle('danger', st.busy);
     sendBtn.dataset.tip = st.busy ? t('aic.stop') : t('aic.send'); sendBtn.setAttribute('aria-label', sendBtn.dataset.tip);
-    sendBtn.disabled = !st.busy && !aiReady();
+    sendBtn.disabled = !st.busy && !aiReady(AICH.mode);
   }
   async function send() {
     if (st.busy) { stop(); return; }
     const q = ta.value.trim(); if (!q) return;
-    if (!aiReady()) { paintProv(); return; }
-    const items = ctxItems(), used = items.filter(x => x.on), p = prov();
+    if (!aiReady(AICH.mode)) { paintProv(); return; }
+    const items = ctxItems(), used = items.filter(x => x.on), p = prov(), R = aiRole(AICH.mode), mode = AICH.mode;
     const um = { id: ++AICH.seq, role: 'user', text: q, sent: used.map(x => x.label) }, am = { id: ++AICH.seq, role: 'assistant', text: '', busy: true };
     AICH.msgs.push(um, am);
     ta.value = ''; ta.style.height = '';
@@ -358,7 +389,7 @@ function aiPanel(host) {
     if (st.noFile) { delete st.on.file; st.noFile = false; }      // «без файла» относилось только к этому вопросу
     st.extra = [];                                   // ошибка и фрагмент уходят один раз: следующий вопрос их не повторяет
     let r;
-    try { r = await aiChat({ provider: p.id, model: aiModel(p.id), system: aiSystem(), messages: api, signal: st.ac.signal, onDelta: (d, all) => { am.text = all; softPaint(); } }); }
+    try { r = await aiChat({ provider: p.id, model: R.model, system: aiSystemFor(mode), messages: api, signal: st.ac.signal, onDelta: (d, all) => { am.text = all; softPaint(); } }); }
     catch (e) { r = { ok: false, err: { code: 'fail', msg: String((e && e.message) || e) }, text: am.text }; }
     am.busy = false; st.busy = false; st.ac = null; clearTimeout(st.timer); st.timer = 0;
     if (r.ok) am.text = r.text; else { am.text = r.text || am.text; if (r.aborted) am.stopped = true; else am.err = aiErrText(p, r.err); }
@@ -378,12 +409,13 @@ function aiPanel(host) {
   /** «Спросить ИИ» у ошибки: кладёт вопрос и добавочный контекст; spec.send и готовое подключение отправляют сразу, иначе вопрос ждёт в поле. Возвращает true, если отправлено. */
   function ask(spec) {
     spec = spec || {};
+    if (AICH.mode !== 'code' && !st.busy) setMode('code');
     st.extra = (spec.items || []).filter(x => x && x.text);
     for (const k of Object.keys(spec.on || {})) st.on[k] = !!spec.on[k];
     if (spec.noFile) { st.on.file = false; st.noFile = true; }
     ta.value = String(spec.q || ''); ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 160) + 'px';
     paintProv(); paintBusy(); paintCtx();
-    if (spec.send && aiReady() && !st.busy && ta.value.trim()) { send(); return true; }
+    if (spec.send && aiReady(AICH.mode) && !st.busy && ta.value.trim()) { send(); return true; }
     ta.focus(); return false;
   }
   return { el: box, input: ta, ask, focus: () => ta.focus(), touch: () => { if (document.activeElement === ta) return; clearTimeout(st.tt); st.tt = setTimeout(paintCtx, 150); }, refresh: () => { paintProv(); paintBusy(); paintCtx(); }, stop, send, items: ctxItems, dead: () => { stop(); } };

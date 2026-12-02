@@ -186,7 +186,7 @@ function laExclBtn(c, kind, value, label) {
   } }, icon('x', 13), h('span', t('la.a.excl.' + kind)));
 }
 function laAiBtn(c, label, occ, n) {
-  if (typeof aiReady !== 'function' || !aiReady() || typeof aiAskError !== 'function' || !occ.length) return null;
+  if (typeof aiReady !== 'function' || !aiReady('code') || typeof aiAskError !== 'function' || !occ.length) return null;
   return h('button', { class: 'btn sm la-ai', id: 'la-ai', 'data-tip': t('la.ai.t'), onclick: () => {
     const pick = occ.slice(0, 10);
     aiAskError({ q: t('la.ai.q', laShort(label, 80)), items: [{ id: 'ctx', label: t('la.ai.item', pick.length + (n > pick.length ? '/' + n : '')), title: 'Места в тексте, где повторяется «' + label + '»', lang: '', text: pick.map(laOccText).join('\n'), on: true }], on: { proj: false }, noFile: true });

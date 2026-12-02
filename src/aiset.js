@@ -211,6 +211,68 @@ Object.assign(D, {
   'ai.grp.local.h': ['Модель работает у вас, ключ не нужен, текст никуда не уходит. Нужна программа Ollama или LM Studio и достаточно мощный компьютер.', 'The model runs on your machine, no key is needed and nothing leaves it. You need Ollama or LM Studio and a powerful enough computer.'],
   'ai.grp.local.web': ['Локальные модели работают только в программе для компьютера: в браузере доступны одни онлайн-службы.', 'Local models work only in the desktop app: the browser can use online services only.'],
 });
+Object.assign(D, {
+  'ai.rl.t': ['Модели по задачам', 'Models per task'],
+  'ai.rl.h': ['Помощник делает три разных дела. Можно оставить одну модель на всё или назначить свою каждой задаче: программа сама берёт нужную, когда вы переходите от кода к тексту или запускаете исполнителя.', 'The helper does three different jobs. You can keep one model for everything or give each job its own: the app picks the right one by itself when you move from code to text or start the executor.'],
+  'ai.rl.one': ['Одна модель на всё', 'One model for everything'], 'ai.rl.each': ['Своя модель на каждую задачу', 'A separate model for each task'],
+  'ai.rl.one.h': ['Все задачи идут к поставщику с галочкой ниже и его модели. Так проще, но эта модель должна хорошо писать и код, и текст, и точно выполнять команды исполнителя. Если запускаете её у себя, для такой хватает не всякого компьютера: нужен мощный.', 'All tasks go to the provider ticked below and its model. It is simpler, but that model has to write code and text well and follow the executor commands exactly. If you run it on your own machine, only a powerful computer is enough for that.'],
+  'ai.rl.each.h': ['Каждая задача берёт свою модель, программа переключается между ними сама. Пустое поле значит «как в общем выборе». У локальных моделей (Ollama, LM Studio) смена модели занимает время на загрузку, а две большие модели сразу на слабом компьютере не поместятся.', 'Each task takes its own model and the app switches between them by itself. An empty field means "as in the common choice". With local models (Ollama, LM Studio) switching takes time to load, and two big models at once will not fit on a weak computer.'],
+  'ai.rl.all': ['Для всех задач: {0}, модель {1}.', 'For all tasks: {0}, model {1}.'],
+  'ai.rl.code': ['Код', 'Code'], 'ai.rl.text': ['Текст', 'Text'], 'ai.rl.exec': ['Исполнитель', 'Executor'],
+  'ai.rl.code.d': ['Помощник по коду в редакторе и кнопка «Спросить ИИ» у ошибок. Лучше всего подходят модели «coder».', 'The code helper in the editor and the "Ask AI" button at errors. "Coder" models fit best.'],
+  'ai.rl.text.d': ['Помощник для реплик, описаний и черновиков сцен (режим «Текст» в окне помощника). Нужна обычная модель для письма, не «coder». Ограничения по содержанию задаёт сама модель и её поставщик, программа от себя ничего не добавляет и не запрещает. Если нужна модель с другими правилами, подключите свою (локальную или «Свой сервис») и выберите её здесь.', 'The helper for lines, descriptions and scene drafts (the "Text" mode in the helper window). Use an ordinary writing model, not a "coder". Content limits are set by the model and its provider; the app adds nothing of its own and forbids nothing. If you need a model with other rules, connect your own (local or "Custom service") and pick it here.'],
+  'ai.rl.exec.d': ['ИИ-исполнитель: по вашему заданию работает с самим проектом (блоки, стрелки, герои, переменные). Нужна модель, которая точно следует инструкциям и держит формат ответа; маленькие слабые модели тут часто ошибаются.', 'The AI executor: works on the project itself by your task (blocks, arrows, characters, variables). It needs a model that follows instructions exactly and keeps the reply format; small weak models often fail here.'],
+  'ai.rl.same': ['Как в общем выборе', 'As in the common choice'], 'ai.rl.prov': ['Поставщик', 'Provider'], 'ai.rl.model': ['Модель', 'Model'],
+  'ai.rl.none': ['Сначала подключите поставщика ниже: сохраните ключ и нажмите «Проверить связь».', 'First connect a provider below: save the key and press "Check connection".'],
+  'ai.rl.coder': ['Сейчас для текста берётся «{0}»: это модель для кода. Выберите другую или нажмите «Подобрать».', 'Text now uses "{0}": that is a code model. Pick another one or press "Pick".'],
+  'ai.rl.pick': ['Подобрать', 'Pick'], 'ai.rl.pick.tip': ['Загрузит список моделей поставщика и выберет подходящую для этой задачи', 'Loads the provider\'s model list and picks one that suits this task'],
+  'ai.rl.now': ['Будет работать: {0}, модель {1}.', 'Will use: {0}, model {1}.'], 'ai.rl.no': ['Пока не готово: у этого поставщика нет ключа или не указана модель.', 'Not ready yet: this provider has no key or no model is set.'],
+});
+const AIRL = { err: {}, busy: {} };
+/** Блок «Модели по задачам» (1.7.72): переключатель «одна на всё / своя на каждую» и по строке на задачу. */
+function aiRolesBox() {
+  const box = h('div', { class: 'ai-roles', id: 'ai-roles' });
+  const paint = () => {
+    const c = aiCfg(), usable = AI_PROV.filter(p => aiSupport() !== 'oldshell' && (aiHasKey(p.id) || (p.own && (c.prov === p.id || !!aiModel(p.id)))));      // «подключён»: есть ключ или свой (локальный) поставщик уже выбран или настроен
+    const mode = (id, on, label) => h('button', { class: 'btn sm' + (on ? ' primary' : ''), type: 'button', id: 'ai-rl-' + id, 'aria-pressed': String(on), onclick: () => { if (c.each !== (id === 'each')) { aiSetEach(id === 'each'); paint(); } } }, label);
+    const kids = [h('div', { class: 'ai-grp' }, h('b', t('ai.rl.t')), h('span', { class: 'hint' }, t('ai.rl.h'))),
+      h('div', { class: 'ai-rl-mode' }, mode('one', !c.each, t('ai.rl.one')), mode('each', c.each, t('ai.rl.each'))),
+      h('div', { class: 'hint', id: 'ai-rl-mh' }, t(c.each ? 'ai.rl.each.h' : 'ai.rl.one.h'))];
+    if (!usable.length) kids.push(h('div', { class: 'hint warn-t', id: 'ai-rl-none' }, t('ai.rl.none')));
+    else if (!c.each) { const R = aiRole('code'), p = aiProv(R.prov); kids.push(h('div', { class: 'hint', id: 'ai-rl-all' }, p ? t('ai.rl.all', t('ai.p.' + p.id + '.n'), R.model || '?') : t('ai.rl.none'))); }
+    else for (const role of AI_ROLES) kids.push(aiRoleRow(role, usable, paint));
+    box.replaceChildren(...kids);
+  };
+  box.__paint = paint; paint();
+  return box;
+}
+function aiRoleRow(role, usable, paint) {
+  const c = aiCfg(), r = c.roles[role], R = aiRole(role), p = aiProv(R.prov), listId = 'ai-rl-models-' + role;
+  const ids = usable.map(x => x.id); if (r.prov && !ids.includes(r.prov)) ids.push(r.prov);
+  const sel = h('select', { class: 'inp', id: 'ai-rl-prov-' + role, 'aria-label': t('ai.rl.prov') },
+    h('option', { value: '' }, t('ai.rl.same')), ...ids.map(id => h('option', { value: id }, t('ai.p.' + id + '.n'))));
+  sel.value = r.prov;
+  const model = h('input', { class: 'inp mono', type: 'text', id: 'ai-rl-model-' + role, value: r.model, placeholder: R.model || t('ai.model.ph'), list: listId, spellcheck: 'false', autocomplete: 'off', 'aria-label': t('ai.rl.model') });
+  const dl = h('datalist', { id: listId }, ...((p && AIS.models[p.id]) || []).map(m => h('option', { value: m })));
+  const load = async id => { if (!id || AIS.models[id]) return; const x = await aiListModels(id); if (x.ok) paint(); };
+  sel.addEventListener('change', () => { aiSetRole(role, sel.value, ''); AIRL.err[role] = ''; paint(); load(sel.value || aiCfg().prov); });
+  model.addEventListener('change', () => { aiSetRole(role, sel.value, model.value); paint(); });
+  const pick = h('button', { class: 'btn sm', type: 'button', id: 'ai-rl-pick-' + role, 'data-tip': t('ai.rl.pick.tip'), disabled: !!AIRL.busy[role], onclick: async () => {
+    const id = sel.value || aiCfg().prov, pp = aiProv(id); if (!pp) return;
+    AIRL.busy[role] = true; AIRL.err[role] = ''; paint();
+    const x = await aiListModels(id); AIRL.busy[role] = false;
+    if (x.ok) { const m = aiPickModel(pp, x.models, role); if (m) aiSetRole(role, sel.value, m); } else AIRL.err[role] = aiErrText(pp, x.err);
+    paint();
+  } }, icon('wand', 13), t('ai.rl.pick'));
+  const ready = aiReady(role);
+  const row = h('div', { class: 'ai-rl', id: 'ai-rl-row-' + role, 'data-role': role },
+    h('div', { class: 'ai-rl-h' }, h('b', t('ai.rl.' + role)), h('span', { class: 'hint' }, t('ai.rl.' + role + '.d'))),
+    h('div', { class: 'ai-rl-f' }, sel, h('div', { class: 'ai-mrow' }, model, dl, pick)),
+    h('div', { class: 'hint ai-rl-s' + (ready ? '' : ' warn-t'), id: 'ai-rl-st-' + role }, ready && p ? t('ai.rl.now', t('ai.p.' + p.id + '.n'), R.model) : t('ai.rl.no')));
+  if (role === 'text' && ready && /coder|code/i.test(R.model) && !(r && r.model)) row.append(h('div', { class: 'hint warn-t', id: 'ai-rl-coder' }, t('ai.rl.coder', R.model)));
+  if (AIRL.err[role]) row.append(h('div', { class: 'hint warn-t', id: 'ai-rl-err-' + role }, AIRL.err[role]));
+  return row;
+}
 function setAi(st, render) {
   const box = h('div', { class: 'nt-list ai-set', id: 'ai-set' }), sup = aiSupport();
   box.append(h('div', { class: 'hint' }, t('ai.intro')), h('div', { class: 'hint' }, t('ai.priv')));
@@ -219,13 +281,15 @@ function setAi(st, render) {
   const list = h('div', { class: 'ai-list' });
   /* два списка (1.7.13): «Онлайн» (нужен ключ) и «Локальные» (на этом компьютере; только в программе, в браузере их нет) */
   const grp = (id, cards, note) => [h('div', { class: 'ai-grp', id: 'ai-grp-' + id }, h('b', {}, t('ai.grp.' + id)), h('span', { class: 'hint' }, t('ai.grp.' + id + '.h'))), ...cards, note ? h('div', { class: 'hint ai-grp-note' }, note) : null];
+  const rolesBox = aiRolesBox();
   const paint = () => {
     const y = st && st.body ? st.body.scrollTop : 0, loc = AI_PROV.filter(p => p.tag === 'local'), onl = AI_PROV.filter(p => p.tag !== 'local');
     list.replaceChildren(...grp('online', onl.map(p => aiCard(p, paint))), ...grp('local', DESK ? [aiHwCard(), ...loc.map(p => aiCard(p, paint))] : [], DESK ? '' : t('ai.grp.local.web')));
+    rolesBox.__paint();
     if (st && st.body) st.body.scrollTop = y;
   };
   AIHW.paint = paint; paint();
   aiRefresh().then(() => { if (list.isConnected) { where.lastChild.textContent = aiWhereText(); paint(); } });
-  box.append(where, list);
+  box.append(where, rolesBox, list);
   return box;
 }
