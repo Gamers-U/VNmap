@@ -98,7 +98,8 @@ class PlParser {
         while (!this.op(')')) {
           if (this.done) throw new PlErr('скобка не закрыта');
           const k = this.t[this.p];
-          if (k.t === 'name' && this.op('=', 1)) { this.p += 2; kw[k.v] = this.ternary(); } else args.push(this.ternary());
+          if (k.t === 'name' && this.op('=', 1)) { this.p += 2; kw[k.v] = this.ternary(); }
+          else { const a0 = this.ternary(); args.push(this.kw('for') && !args.length ? { k: 'comp', kind: 'list', e: a0, clauses: this.clauses() } : a0); }
           if (this.op(',')) this.p++; else break;
         }
         this.need(')'); e = { k: 'call', f: e, a: args, kw };
@@ -113,6 +114,20 @@ class PlParser {
       } else break;
     }
     return e;
+  }
+  /** «for x in список if условие …» внутри [ ], { } или аргумента вызова. */
+  clauses() {
+    const out = [];
+    while (this.kw('for')) {
+      this.p++;
+      const tg = [this.post()]; while (this.op(',')) { this.p++; tg.push(this.post()); }
+      if (!this.kw('in')) throw new PlErr('ожидалось «in»');
+      this.p++;
+      const iter = this.or(), conds = [];
+      while (this.kw('if')) { this.p++; conds.push(this.or()); }
+      out.push({ target: tg.length > 1 ? { k: 'tuple', items: tg } : tg[0], iter, conds });
+    }
+    return out;
   }
   atom() {
     const k = this.t[this.p++];
@@ -132,7 +147,7 @@ class PlParser {
     }
     if (k.v === '[') {
       const items = [];
-      while (!this.op(']')) { if (this.done) throw new PlErr('скобка не закрыта'); items.push(this.ternary()); if (this.kw('for')) throw new PlErr('генераторы списков не поддерживаются'); if (this.op(',')) this.p++; else break; }
+      while (!this.op(']')) { if (this.done) throw new PlErr('скобка не закрыта'); const a0 = this.ternary(); if (this.kw('for') && !items.length) { const cl = this.clauses(); this.need(']'); return { k: 'comp', kind: 'list', e: a0, clauses: cl }; } items.push(a0); if (this.op(',')) this.p++; else break; }
       this.need(']'); return { k: 'list', items };
     }
     if (k.v === '{') {
@@ -140,7 +155,14 @@ class PlParser {
       while (!this.op('}')) {
         if (this.done) throw new PlErr('скобка не закрыта');
         const a = this.ternary();
-        if (this.op(':')) { this.p++; dict = true; pairs.push([a, this.ternary()]); } else items.push(a);
+        if (this.op(':')) {
+          this.p++; dict = true; const v = this.ternary();
+          if (this.kw('for') && !pairs.length) { const cl = this.clauses(); this.need('}'); return { k: 'comp', kind: 'dict', e: a, v, clauses: cl }; }
+          pairs.push([a, v]);
+        } else {
+          if (this.kw('for') && !items.length) { const cl = this.clauses(); this.need('}'); return { k: 'comp', kind: 'set', e: a, clauses: cl }; }
+          items.push(a);
+        }
         if (this.op(',')) this.p++; else break;
       }
       this.need('}'); return dict || (!items.length) ? { k: 'dict', pairs } : { k: 'set', items };
@@ -366,8 +388,35 @@ function plEval(a, G) {
     case 'list': case 'tuple': return a.items.map(x => plEval(x, G));
     case 'set': return new Set(a.items.map(x => plEval(x, G)));
     case 'dict': return new Map(a.pairs.map(([k, v]) => [plEval(k, G), plEval(v, G)]));
+    case 'comp': return plComp(a, G);
   }
   throw new PlErr('неизвестное выражение');
+}
+/** Что можно перебирать в for: список, строка, множество, словарь (ключи); всегда новый список. */
+function plIterOf(v) {
+  if (Array.isArray(v)) return v.slice();
+  if (typeof v === 'string') return [...v];
+  if (v instanceof Set) return [...v];
+  if (v instanceof Map) return [...v.keys()];
+  throw new PlErr('по этому значению нельзя перебирать');
+}
+function plTargetNames(t, out) {
+  if (t.k === 'name') out.push(t.n); else if (t.k === 'tuple' || t.k === 'list') t.items.forEach(x => plTargetNames(x, out));
+  return out;
+}
+/** [e for x in … if …], {e for …}, {k: v for …}: переменные цикла после вычисления возвращаются как были. */
+function plComp(a, G) {
+  const names = []; a.clauses.forEach(c => plTargetNames(c.target, names));
+  const has = n => Object.prototype.hasOwnProperty.call(G.vars, n);
+  const saved = names.map(n => [n, has(n), G.vars[n]]);
+  const out = [];
+  const run = ci => {
+    if (ci === a.clauses.length) { out.push(a.kind === 'dict' ? [plEval(a.e, G), plEval(a.v, G)] : plEval(a.e, G)); if (out.length > 100000) throw new PlErr('список слишком длинный'); return; }
+    const c = a.clauses[ci];
+    for (const x of plIterOf(plEval(c.iter, G))) { plAssign(c.target, x, G); if (c.conds.every(k => plTruthy(plEval(k, G)))) run(ci + 1); }
+  };
+  try { run(0); } finally { for (const [n, had, v] of saved) { if (had) G.vars[n] = v; else delete G.vars[n]; } }
+  return a.kind === 'set' ? new Set(out) : a.kind === 'dict' ? new Map(out) : out;
 }
 function plAttr(o, n) {
   if (o == null) throw new PlErr('у None нет «' + n + '»');
@@ -402,9 +451,26 @@ function plAssign(t, v, G) {
   }
   throw new PlErr('нельзя присвоить');
 }
+class PlBrk extends PlErr { }
+class PlCont extends PlErr { }
+const plExecAll = (list, G) => { for (const x of list) plExec(x, G); };
+/** Тело цикла: true — досрочно выйти (break), false — идти дальше (в том числе после continue). */
+function plLoopBody(list, G) {
+  try { plExecAll(list, G); } catch (e) { if (e instanceof PlBrk) return true; if (e instanceof PlCont) return false; throw e; }
+  return false;
+}
 function plExec(st, G) {
   switch (st.k) {
     case 'nop': return;
+    case 'pyif': {
+      for (const b of st.branches) if (plTruthy(plEval(b.cond, G))) { plExecAll(b.body, G); return; }
+      if (st.other) plExecAll(st.other, G);
+      return;
+    }
+    case 'pywhile': { let n = 0; while (plTruthy(plEval(st.cond, G))) { if (++n > 100000) throw new PlErr('цикл while не кончается'); if (plLoopBody(st.body, G)) break; } return; }
+    case 'pyfor': { for (const x of plIterOf(plEval(st.iter, G))) { plAssign(st.target, x, G); if (plLoopBody(st.body, G)) break; } return; }
+    case 'break': throw new PlBrk('break вне цикла');
+    case 'continue': throw new PlCont('continue вне цикла');
     case 'expr': plEval(st.e, G); return;
     case 'assign': { const v = plEval(st.value, G); for (const t of st.targets) plAssign(t, plClone(v) === v ? v : v, G); return; }
     case 'aug': { const cur = plEval(st.target, G); plAssign(st.target, plBin(st.op, cur, plEval(st.value, G)), G); return; }
@@ -422,6 +488,58 @@ function plStripComment(s) {
     else if (c === '#') return s.slice(0, i);
   }
   return s;
+}
+/** Одна физическая строка: убирает комментарий, тройные кавычки превращает в обычные (внутренние кавычки экранируются).
+ *  st = { dep, tri, cont } переходит из строки в строку: незакрытые скобки, тройные кавычки, «\\» в конце. */
+function plScanPhys(line, st) {
+  let o = '', q = null, i = 0; const n = line.length;
+  st.cont = false;
+  if (st.tri) { while (i < n && /\s/.test(line[i])) i++; }
+  while (i < n) {
+    const c = line[i];
+    if (st.tri) {
+      if (c === '\\' && i + 1 < n) { o += c + line[i + 1]; i += 2; continue; }
+      if (line.startsWith(st.tri, i)) { o += '"'; st.tri = null; i += 3; continue; }
+      o += c === '"' ? '\\"' : c; i++; continue;
+    }
+    if (q) { o += c; if (c === '\\' && i + 1 < n) { o += line[i + 1]; i += 2; continue; } if (c === q) q = null; i++; continue; }
+    if (c === '"' || c === "'") {
+      if (line.startsWith(c + c + c, i)) { st.tri = c + c + c; o += '"'; i += 3; continue; }
+      q = c; o += c; i++; continue;
+    }
+    if (c === '#') break;
+    if (c === '(' || c === '[' || c === '{') st.dep++;
+    else if (c === ')' || c === ']' || c === '}') { if (st.dep > 0) st.dep--; }
+    o += c; i++;
+  }
+  if (!st.tri && !q && /\\\s*$/.test(o)) { o = o.replace(/\\\s*$/, ''); st.cont = true; }
+  return o;
+}
+/** Логические строки файла: команда на нескольких строках (скобки, «\\» в конце, тройные кавычки) склеивается в одну.
+ *  Если склеить не вышло (скобка так и не закрылась за 80 строк), берётся только первая строка, как раньше. */
+function plLogicalLines(text, file) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(r => r.replace(/\t/g, '    '));
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const st = { dep: 0, tri: null, cont: false };
+    let body = plScanPhys(raw[i], st), j = i + 1;
+    while ((st.dep > 0 || st.tri || st.cont) && j < raw.length && j - i < 80) {
+      const piece = plScanPhys(raw[j], st);
+      if (piece.trim()) body = body.replace(/\s+$/, '') + ' ' + piece.trim();
+      j++;
+    }
+    const no = i + 1;
+    if (st.dep > 0 || st.tri || st.cont) { j = i + 1; body = plScanPhys(raw[i], { dep: 0, tri: null, cont: false }); }
+    body = body.replace(/\s+$/, '');
+    if (body.trim()) {
+      const ind = body.length - body.trimStart().length;
+      let head = body.trim(), colon = false;
+      if (head.endsWith(':')) { colon = true; head = head.slice(0, -1).trimEnd(); }
+      out.push({ ind, head, colon, no, file });
+    }
+    i = j - 1;
+  }
+  return out;
 }
 /** Строка в кавычках в начале текста: { value, end } или null. */
 function plStrAt(s, from = 0) {
@@ -519,6 +637,10 @@ function plDefine(kw, rest, ctx, L) {
     return { k: 'nop' };
   }
   if (name === 'persistent.endings' || name.startsWith('persistent.vn_') || name.startsWith('config.') || name.startsWith('gui.') || name.startsWith('preferences.') || name.startsWith('build.')) return { k: 'nop' };
+  // «define bubble.frame = …», «define audio.t1 = …»: поля чужих пространств имён (в стандартном gui.rpy их десяток); плеер им не пользуется
+  if (name.includes('.') && !name.startsWith('persistent.')) return { k: 'nop' };
+  // «define slow = Dissolve(1.0)», «default x = Frame(…)»: классы показа и переходов Ren'Py плеер не строит, а по имени (with slow) он их находит и так
+  if (/^[A-Z][A-Za-z0-9_]*\s*\(/.test(expr)) return { k: 'nop' };
   const ast = plParseSafe(expr, ctx, L);
   return ast ? { k: 'init', name, ast, once: kw === 'default' } : { k: 'nop' };
 }
@@ -544,16 +666,7 @@ function plParseScript(files) {
   const prog = { labels: new Map(), images: new Map(), chars: new Map(), inits: [], warns: [] };
   const ctx = { warn: m => prog.warns.push(m), chars: prog.chars, images: prog.images };
   for (const f of files) {
-    const lines = [];
-    String(f.text || '').replace(/\r\n?/g, '\n').split('\n').forEach((raw, i) => {
-      const exp = raw.replace(/\t/g, '    ');
-      const body = plStripComment(exp).replace(/\s+$/, '');
-      if (!body.trim()) return;
-      const ind = body.length - body.trimStart().length;
-      let head = body.trim(), colon = false;
-      if (head.endsWith(':')) { colon = true; head = head.slice(0, -1).trimEnd(); }
-      lines.push({ ind, head, colon, no: i + 1, file: f.path });
-    });
+    const lines = plLogicalLines(f.text, f.path);
     const pos = { i: 0 };
     const top = plBlock(lines, pos, 0, ctx, prog, true);
     for (const s of top) if (s.k === 'init') prog.inits.push(s);
@@ -610,13 +723,69 @@ function plBlock(lines, pos, indent, ctx, prog, topLevel, mode) {
   return out;
 }
 function plSkip(lines, pos, ind) { while (pos.i < lines.length && lines[pos.i].ind > ind) pos.i++; }
-function plPyBlock(lines, pos, L, ctx) {
-  const stmts = [];
-  while (pos.i < lines.length && lines[pos.i].ind > L.ind) {
-    const l = lines[pos.i++];
-    try { stmts.push(plParseStmt(l.head + (l.colon ? ':' : ''))); } catch (e) { ctx.warn('строка ' + l.no + ': ' + (e.message || e)); }
+/** Первое двоеточие вне скобок и строк: [до, после] или null. */
+function plColonSplit(src) {
+  let q = null, dep = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '(' || c === '[' || c === '{') dep++;
+    else if (c === ')' || c === ']' || c === '}') dep--;
+    else if (c === ':' && !dep) return [src.slice(0, i), src.slice(i + 1).trim()];
   }
-  return { k: 'pyblock', stmts, line: L.no, file: L.file };
+  return null;
+}
+function plPyBlock(lines, pos, L, ctx) {
+  return { k: 'pyblock', stmts: plPyBody(lines, pos, L.ind, ctx), line: L.no, file: L.file };
+}
+/** Тело python-блока по отступам: if/elif/else, while, for, break, continue. def, class, try, with пропускаются (одно замечание на конструкцию). */
+function plPyBody(lines, pos, parentInd, ctx) {
+  const out = [];
+  if (pos.i >= lines.length || lines[pos.i].ind <= parentInd) return out;
+  const ind = lines[pos.i].ind;
+  const body = (l, after) => {
+    if (after) return [plPySimple(after, l, ctx)].filter(x => x.k !== 'nop');
+    return plPyBody(lines, pos, l.ind, ctx);
+  };
+  while (pos.i < lines.length && lines[pos.i].ind > parentInd) {
+    const l = lines[pos.i++];
+    if (l.ind !== ind) continue;
+    const text = l.head + (l.colon ? ':' : '');
+    const kwm = /^([A-Za-z_]\w*)\b\s*([\s\S]*)$/.exec(text);
+    const kw = kwm ? kwm[1] : '';
+    if (kw === 'if' || kw === 'while' || kw === 'for' || kw === 'elif' || kw === 'else') {
+      const cs = plColonSplit(kwm[2]);
+      if (!cs) { ctx.warn('строка ' + l.no + ': после «' + kw + '» нет двоеточия'); continue; }
+      const condSrc = cs[0].trim(), b = body(l, cs[1]);
+      if (kw === 'if') { out.push({ k: 'pyif', branches: [{ cond: plParseSafe(condSrc, ctx, l), body: b }], other: null }); continue; }
+      if (kw === 'elif' || kw === 'else') {
+        const prev = out[out.length - 1];
+        if (!prev || prev.k !== 'pyif') { ctx.warn('строка ' + l.no + ': «' + kw + '» без «if»'); continue; }
+        if (kw === 'elif') prev.branches.push({ cond: plParseSafe(condSrc, ctx, l), body: b }); else prev.other = b;
+        continue;
+      }
+      if (kw === 'while') { out.push({ k: 'pywhile', cond: plParseSafe(condSrc, ctx, l), body: b }); continue; }
+      const fm = /^([\s\S]+?)\s+in\s+([\s\S]+)$/.exec(condSrc);
+      if (!fm) { ctx.warn('строка ' + l.no + ': в «for» не нашла «in»'); continue; }
+      const tg = plParseSafe(fm[1], ctx, l), it = plParseSafe(fm[2], ctx, l);
+      if (tg && it) out.push({ k: 'pyfor', target: tg, iter: it, body: b });
+      continue;
+    }
+    if (kw === 'def' || kw === 'class' || kw === 'try' || kw === 'with' || kw === 'except' || kw === 'finally' || kw === 'async') {
+      ctx.warn('строка ' + l.no + ': «' + kw + '» в python-блоке не поддерживается — пропущено вместе с вложенным кодом');
+      while (pos.i < lines.length && lines[pos.i].ind > l.ind) pos.i++;
+      continue;
+    }
+    const st = plPySimple(text, l, ctx);
+    if (st.k !== 'nop') out.push(st);
+  }
+  return out;
+}
+function plPySimple(text, l, ctx) {
+  if (/^break$/.test(text)) return { k: 'break' };
+  if (/^continue$/.test(text)) return { k: 'continue' };
+  try { return plParseStmt(text); } catch (e) { ctx.warn('строка ' + l.no + ': ' + (e.message || e)); return { k: 'nop' }; }
 }
 function plParseMenu(lines, pos, L, ctx, prog) {
   const menu = { k: 'menu', prompt: null, items: [], line: L.no, file: L.file };
@@ -703,6 +872,9 @@ function plRich(text) {
 const plPlain = segs => segs.map(x => x.br ? ' ' : x.t).join('');
 
 /* ---------- 4. игра ---------- */
+const PL_WARN_MAX = 400;
+const PL_TRANS_NAMES = ('fade dissolve pixellate move moveinright moveinleft moveintop moveinbottom moveoutright moveoutleft moveouttop moveoutbottom ease easeinright easeinleft easeintop easeinbottom easeoutright easeoutleft easeouttop easeoutbottom zoomin zoomout zoominout vpunch hpunch blinds squares wipeleft wiperight wipeup wipedown slideleft slideright slideup slidedown slideawayleft slideawayright slideawayup slideawaydown irisin irisout '
+  + 'left right center truecenter top bottom topleft topright offscreenleft offscreenright').split(' ');
 const PL_HUES = ['#3b4a6b', '#4a3b6b', '#3b6b5a', '#6b4a3b', '#5a3b4a', '#3b5a6b', '#55603b', '#6b3b3b'];
 const PL_POS = { left: 22, center: 50, right: 78, truecenter: 50, leftish: 30, rightish: 70, offscreenleft: -20, offscreenright: 120, topleft: 22, topright: 78 };
 
@@ -792,21 +964,25 @@ class PlGame {
     this.endingsData = opt.endings || { list: [], rules: {} };
     this.achData = opt.ach || { list: [], all: [], cg: [] };
     this.maxSteps = opt.maxSteps || 200000;
-    this.warns = []; this.warnSet = new Set();
+    this.warns = []; this.warnSet = new Set(); this.warnMore = false;
     this.rndFn = opt.rndFn || null; this.rndSnap = !!opt.rndSnap; this.noHist = !!opt.noHist; this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];   // случайность: единая точка roll() и хук rndFn (тест случайных событий)
     const G = this;
     const rlib = plRandomLib(G);
     this.names = {
       persistent: this.persistent,
       random: rlib, randint: rlib.randint, randrange: rlib.randrange, choice: rlib.choice, shuffle: rlib.shuffle, sample: rlib.sample, uniform: rlib.uniform,
-      renpy: {
+      renpy: Object.assign({
         random: rlib,
         notify: m => { G.notices.push({ type: 'notify', text: plStr(m) }); return null; },
         pause: () => null, quit: () => { G.quit = true; return null; },
         movie_cutscene: p => { G.notices.push({ type: 'movie', text: plStr(p) }); return null; },
         has_label: l => G.prog.labels.has(l), restart_interaction: () => null, block_rollback: () => null,
-        music: { play: () => null, stop: () => null }, sound: { play: () => null, stop: () => null },
-      },
+        music: { play: () => null, stop: () => null, set_volume: () => null, register_channel: () => null, get_playing: () => null }, sound: { play: () => null, stop: () => null, set_volume: () => null },
+        // ввод с клавиатуры плеер не показывает: подставляется значение по умолчанию (или «Игрок»), и об этом сказано в замечаниях
+        input: (prompt, dflt) => { const v = typeof dflt === 'string' && dflt ? dflt : (typeof S !== 'undefined' && S.lang === 'en' ? 'Player' : 'Игрок'); G.warn('renpy.input: поле ввода в плеере не показывается, подставлено «' + v + '»'); return v; },
+        variant: () => false, seen_label: () => false, loadable: () => false, get_screen: () => null, substitute: t => t, displayable: d => d,
+      }, Object.fromEntries('redraw show_screen hide_screen call_screen transition with_statement save_persistent end_replay play show hide image free_memory take_screenshot checkpoint retain_after_load'.split(' ').map(n => [n, () => null]))),
+      config: {}, gui: {}, preferences: {}, build: {}, _return: null,
       is_unlocked: key => { const r = G.endingsData.rules[key]; if (!r) return true; return r.pool.filter(k => G.persistent.endings.has(k)).length >= r.need; },
       reach_ending: key => { if (G.notifyAll || !G.persistent.endings.has(key)) { G.persistent.endings.add(key); const e = G.endingsData.list.find(x => x.key === key); G.notices.push({ type: 'ending', key, text: e ? e.title : key }); } return null; },
       vn_grant: key => {
@@ -823,6 +999,7 @@ class PlGame {
       endings_count: () => G.persistent.endings.size,
       endings_total: () => G.endingsData.list.length,
     };
+    for (const n of PL_TRANS_NAMES) this.names[n] = n;   // встроенные переходы и позиции Ren'Py: в $ renpy.transition(dissolve) это просто имена
     this.reset();
   }
   /** Единая точка случайности. n — число равновозможных исходов (0 — непрерывное число от 0 до 1). Хук rndFn может подсказать исход. */
@@ -838,7 +1015,9 @@ class PlGame {
   }
   warn(msg) {
     const m = (this.curLabel ? '[' + this.curLabel + '] ' : '') + msg;
-    if (this.warnSet.has(m)) return; this.warnSet.add(m); this.warns.push(m);
+    if (this.warnSet.has(m)) return;
+    if (this.warns.length >= PL_WARN_MAX) { if (!this.warnMore) { this.warnMore = true; this.warns.push('…дальше замечания не записываются: их уже больше ' + PL_WARN_MAX + ' (так бывает, когда игра ведёт код, который плеер не понимает)'); } return; }
+    this.warnSet.add(m); this.warns.push(m);
   }
   /** Новая игра: переменные по умолчанию, пустой экран. */
   reset() {

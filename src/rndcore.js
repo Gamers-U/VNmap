@@ -413,7 +413,7 @@ async function rntSimulate(env, cfg, ui) {
     if (ui && ui.cancelled()) { stopWhy = 'cancel'; break; }
     if (stopWhy === 'early') break;
     cx.rng = plMulberry(rntMix(cfg.seed, run)); cx.nd = 0; cx.dec = { m: [], r: [] }; cx.visited = new Set(); cx.runEnds = new Set(); cx.edge = { labels: [], ends: [] };
-    rntPersPut(g, cx.pers0); g.warns.length = 0; g.warnSet.clear();
+    rntPersPut(g, cx.pers0); g.warns.length = 0; g.warnSet.clear(); g.warnMore = false;
     const res = rntStep(cx, () => g.begin(env.start), policy);
     stat.runs++;
     const term = res.term || 'end'; stat.terms[term] = (stat.terms[term] || 0) + 1;
