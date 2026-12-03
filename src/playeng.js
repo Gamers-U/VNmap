@@ -7,6 +7,29 @@
    Чего не знает (пропускает с замечанием): ATL-анимации, экраны, init python, классы и функции Python. */
 
 class PlErr extends Error { }
+/** Внутренняя ошибка JS (null.startsWith …) → понятный текст: вместо строки или списка пришло None. */
+function plJsErr(e, name) {
+  const msg = String(e && e.message || e), pre = name ? '«' + name + '»: ' : '';
+  const m = /Cannot read propert(?:y|ies) of (?:null|undefined) \(reading '([^']+)'\)/.exec(msg);
+  if (m) return pre + 'вместо строки или списка пришло None (нет «' + m[1] + '»)';
+  if (/Maximum call stack/.test(msg)) return pre + 'слишком глубокая вложенность';
+  if (/is not a function|is not iterable|is not defined|undefined/.test(msg)) return pre + 'неподходящие значения';
+  return pre + msg;
+}
+/** Операторы одной строки через «;» (вне строк и скобок). */
+function plSplitSemi(src) {
+  const out = []; let q = null, dep = 0, from = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '(' || c === '[' || c === '{') dep++;
+    else if (c === ')' || c === ']' || c === '}') dep--;
+    else if (c === ';' && !dep) { out.push(src.slice(from, i)); from = i + 1; }
+  }
+  out.push(src.slice(from));
+  return out.map(x => x.trim()).filter(Boolean);
+}
 
 /* ---------- 1. выражения Python ---------- */
 const PL_OPS3 = new Set(['//=', '**=', '...', '<<=', '>>=']);
@@ -29,6 +52,7 @@ function plLex(src) {
         if (rest.startsWith(q, j)) { j += q.length; break; }
         const ch = rest[j];
         if (ch === '\\' && !raw) { const nx = rest[j + 1]; if (nx !== undefined && nx in PL_ESC) s += PL_ESC[nx]; else s += '\\' + (nx || ''); j += 2; continue; }
+        if (ch === '\\' && raw && j + 1 < rest.length && (rest[j + 1] === q[0] || rest[j + 1] === '\\')) { s += ch + rest[j + 1]; j += 2; continue; }   // r"…\"…": в сырой строке «\"» остаётся двумя знаками и строку не закрывает
         s += ch; j++;
       }
       out.push(/f/i.test(m[1]) ? { t: 'str', v: s, f: true, raw } : { t: 'str', v: s }); i += j; continue;
@@ -115,6 +139,7 @@ class PlParser {
           if (!this.op(']') && !this.op(':')) hi = this.ternary();
           if (this.op(':')) { this.p++; if (!this.op(']')) st = this.ternary(); }
         }
+        if (!slice && this.op(',')) { const items = [lo]; while (this.op(',')) { this.p++; if (this.op(']')) break; items.push(this.ternary()); } lo = { k: 'tuple', items }; }   // d["a", True]: ключ-кортеж
         this.need(']'); e = slice ? { k: 'slice', o: e, lo, hi, st } : { k: 'idx', o: e, i: lo };
       } else if (this.op('.')) {
         this.p++; const nm = this.t[this.p++]; if (!nm || nm.t !== 'name') throw new PlErr('после точки нужно имя');
@@ -191,6 +216,7 @@ class PlParser {
       const items = [], pairs = []; let dict = false;
       while (!this.op('}')) {
         if (this.done) throw new PlErr('скобка не закрыта');
+        if (this.op('**')) { this.p++; dict = true; pairs.push([null, this.bor()]); if (this.op(',')) this.p++; else break; continue; }   // {**a, **b}: пары из другого словаря
         const a = this.ternary();
         if (this.op(':')) {
           this.p++; dict = true; const v = this.ternary();
@@ -211,10 +237,13 @@ const plParseExpr = src => { const p = new PlParser(plLex(src)); if (p.done) thr
 
 /* оператор присваивания или обычное выражение */
 function plParseStmt(src) {
+  if (src.includes(';')) { const parts = plSplitSemi(src); if (parts.length > 1) return { k: 'seq', stmts: parts.map(plParseStmt) }; }    // a = 1; b = 2
   const toks = plLex(src);
   if (!toks.length) return { k: 'nop' };
   const first = toks[0].t === 'name' ? toks[0].v : '';
   if (first === 'pass') return { k: 'nop' };
+  if (first === 'break' && toks.length === 1) return { k: 'break' };
+  if (first === 'continue' && toks.length === 1) return { k: 'continue' };
   if (first === 'nonlocal') return { k: 'nonlocal', names: toks.slice(1).filter(x => x.t === 'name').map(x => x.v) };
   if (first === 'import' || first === 'from') return plParseImport(src.trim());
   if (['if', 'for', 'while', 'def', 'class', 'with', 'try', 'lambda'].includes(first)) throw new PlErr('«' + first + '» в одной строке не поддерживается');
@@ -264,6 +293,13 @@ function plEq(a, b) {
   if (a instanceof Map && b instanceof Map) return a.size === b.size && [...a].every(([k, x]) => b.has(k) && plEq(x, b.get(k)));
   return false;
 }
+/** Ключ словаря: кортежи (в плеере это массивы) равны по значению, как в Python. Возвращает уже лежащий в словаре равный ключ или сам k. */
+function plMapKey(m, k) {
+  if (!Array.isArray(k) || m.has(k)) return k;
+  for (const x of m.keys()) if (Array.isArray(x) && x.length === k.length && plEq(x, k)) return x;
+  return k;
+}
+function plMapSet(m, k, v) { m.set(plMapKey(m, k), v); }
 function plStr(v) {
   if (v === null || v === undefined) return 'None';
   if (v === true) return 'True';
@@ -301,7 +337,8 @@ function plCmpVals(op, a, b) {
   if (op === 'in' || op === 'not in') {
     let r;
     if (Array.isArray(b)) r = b.some(x => plEq(x, a));
-    else if (b instanceof Set || b instanceof Map) r = b.has(a);
+    else if (b instanceof Map) r = b.has(plMapKey(b, a));
+    else if (b instanceof Set) r = b.has(a);
     else if (typeof b === 'string') r = b.includes(String(a));
     else if (b instanceof PlObj) { const c = plUserCall(b, '__contains__', [a]); r = c !== undefined ? plTruthy(c) : plObjIter(b).some(x => plEq(x, a)); }
     else throw new PlErr('«in» для этого значения не поддерживается');
@@ -367,13 +404,13 @@ function plMethod(o, name, args, kw, G) {
     }
   } else if (o instanceof Map) {
     switch (name) {
-      case 'get': return o.has(args[0]) ? o.get(args[0]) : (args.length > 1 ? args[1] : null);
+      case 'get': { const k = plMapKey(o, args[0]); return o.has(k) ? o.get(k) : (args.length > 1 ? args[1] : null); }
       case 'keys': return [...o.keys()];
       case 'values': return [...o.values()];
       case 'items': return [...o].map(([k, v]) => [k, v]);
-      case 'pop': { const v = o.has(args[0]) ? o.get(args[0]) : (args.length > 1 ? args[1] : null); o.delete(args[0]); return v; }
-      case 'setdefault': if (!o.has(args[0])) o.set(args[0], args.length > 1 ? args[1] : null); return o.get(args[0]);
-      case 'update': { if (args[0] instanceof Map) for (const [k, v] of args[0]) o.set(k, v); else if (args[0]) for (const [k, v] of plIterOf(args[0])) o.set(k, v); if (kw) for (const [k, v] of kw) o.set(k, v); return null; }
+      case 'pop': { const k = plMapKey(o, args[0]); const v = o.has(k) ? o.get(k) : (args.length > 1 ? args[1] : null); o.delete(k); return v; }
+      case 'setdefault': { const k = plMapKey(o, args[0]); if (!o.has(k)) o.set(k, args.length > 1 ? args[1] : null); return o.get(k); }
+      case 'update': { if (args[0] instanceof Map) for (const [k, v] of args[0]) plMapSet(o, k, v); else if (args[0]) for (const [k, v] of plIterOf(args[0])) plMapSet(o, k, v); if (kw) for (const [k, v] of kw) o.set(k, v); return null; }
       case 'clear': o.clear(); return null;
     }
   } else if (typeof o === 'string') return plStrMethod(o, name, args, kw);
@@ -473,8 +510,9 @@ function plEval(a, G) {
       const o = plEval(a.o, G), i = plEval(a.i, G);
       if (Array.isArray(o) || typeof o === 'string') { const k = i < 0 ? o.length + i : i; if (k < 0 || k >= o.length) throw new PlErr('индекс вне списка'); return o[k]; }
       if (o instanceof Map) {
-        if (!o.has(i)) { if (o instanceof PlDefMap && o.factory !== null) { const v = plCallFn(o.factory, G, []); o.set(i, v); return v; } throw new PlErr('нет ключа ' + plRepr(i)); }
-        return o.get(i);
+        const k = plMapKey(o, i);
+        if (!o.has(k)) { if (o instanceof PlDefMap && o.factory !== null) { const v = plCallFn(o.factory, G, []); o.set(k, v); return v; } throw new PlErr('нет ключа ' + plRepr(i)); }
+        return o.get(k);
       }
       if (o instanceof PlObj) { const r = plUserCall(o, '__getitem__', [i]); if (r !== undefined) return r; if (o.cls.pl.nt) return plIdx1(plObjIter(o), i); throw new PlErr('объект «' + o.cls.pl.name + '» нельзя индексировать: в классе нет __getitem__'); }
       throw new PlErr('индекс для этого значения не поддерживается');
@@ -502,7 +540,14 @@ function plEval(a, G) {
     case 'set': return new Set(plItems(a.items, G));
     case 'starred': throw new PlErr('«*» здесь не к месту');
     case 'fstr': return a.parts.map(p => typeof p === 'string' ? p : plFmtVal(plEval(p.e, G), p.conv, p.spec ? plEval({ k: 'fstr', parts: p.spec }, G) : '')).join('');
-    case 'dict': return new Map(a.pairs.map(([k, v]) => [plEval(k, G), plEval(v, G)]));
+    case 'dict': {
+      const m = new Map();
+      for (const [k, v] of a.pairs) {
+        if (k === null) { const o = plEval(v, G); if (o instanceof Map) for (const [x, y] of o) m.set(x, y); else if (o !== null && o !== undefined) throw new PlErr('«**» в словаре: нужен словарь'); }
+        else plMapSet(m, plEval(k, G), plEval(v, G));
+      }
+      return m;
+    }
     case 'comp': return plComp(a, G);
     case 'lambda': return plMakeFn('lambda', a.params, a.body, true, G);
   }
@@ -645,7 +690,7 @@ function plCall(a, G) {
   if (fn.plClass) return plInstantiate(fn, G, args, kw);
   if (fn.plUser) return plInvoke(fn, G, args, kw);
   if (kw && fn.kwOk) args.push(new PlKw(new Map(kw)));
-  return fn.apply(G, args);
+  try { return fn.apply(G, args); } catch (e) { if (e instanceof TypeError || e instanceof RangeError) throw new PlErr(plJsErr(e, a.f.k === 'name' ? a.f.n : a.f.k === 'attr' ? (a.f.o.k === 'name' ? a.f.o.n + '.' : '') + a.f.n : '')); throw e; }
 }
 function plAssign(t, v, G) {
   if (t.k === 'name') { plSetName(G, t.n, v); return; }
@@ -653,7 +698,7 @@ function plAssign(t, v, G) {
   if (t.k === 'idx') {
     const o = plEval(t.o, G), i = plEval(t.i, G);
     if (Array.isArray(o)) { o[i < 0 ? o.length + i : i] = v; return; }
-    if (o instanceof Map) { o.set(i, v); return; }
+    if (o instanceof Map) { plMapSet(o, i, v); return; }
     if (o instanceof PlObj) { if (plUserCall(o, '__setitem__', [i, v]) === undefined) throw new PlErr('объекту «' + o.cls.pl.name + '» нельзя присвоить по индексу: в классе нет __setitem__'); return; }
     throw new PlErr('нельзя присвоить по индексу');
   }
@@ -674,6 +719,7 @@ function plAssign(t, v, G) {
   }
   throw new PlErr('нельзя присвоить');
 }
+class PlInputSig { constructor(info) { this.info = info; } }   // renpy.input при живом вводе: оператор прерывается, плеер спрашивает игрока и выполняет его заново (не Error, как PlJumpSig)
 class PlJumpSig { constructor(k, name) { this.k = k; this.name = name; } }   // renpy.jump / renpy.call: выход из python-кода к метке (не Error, как PlRndFork)
 class PlBrk extends PlErr { }
 class PlCont extends PlErr { }
@@ -684,6 +730,28 @@ function plLoopBody(list, G) {
   if ((G.ops = (G.ops | 0) + 1) > PL_MAX_OPS) throw new PlErr('слишком много кругов цикла за один шаг');   // вложенные циклы не должны подвесить программу
   try { plExecAll(list, G); } catch (e) { if (e instanceof PlBrk) return true; if (e instanceof PlCont) return false; throw e; }
   return false;
+}
+/** with выражение [as имя], …: тело выполняется между __enter__ и __exit__ (у чужих значений, например открытых файлов, их просто нет). */
+function plWith(st, G) {
+  const ctxs = []; let thrown = null;
+  try {
+    for (const it of st.items) {
+      const v = plEval(it.e, G); let val = v;
+      if (v instanceof PlObj) { const r = plUserCall(v, '__enter__', []); if (r !== undefined) val = r; }
+      ctxs.push(v);
+      if (it.as) plAssign(it.as, val, G);
+    }
+    plExecAll(st.body, G);
+  } catch (e) { thrown = e; }
+  const real = thrown instanceof Error && !(thrown instanceof PlBrk) && !(thrown instanceof PlCont);
+  for (let i = ctxs.length - 1; i >= 0; i--) {
+    if (!(ctxs[i] instanceof PlObj)) continue;
+    try {
+      const r = plUserCall(ctxs[i], '__exit__', real ? [null, String(thrown.message || thrown), null] : [null, null, null]);
+      if (real && r !== undefined && plTruthy(r)) { thrown = null; }            // __exit__ вернул True: ошибка подавлена, как в Python
+    } catch (e2) { if (!thrown) thrown = e2; }
+  }
+  if (thrown) throw thrown;
 }
 function plExec(st, G) {
   switch (st.k) {
@@ -698,6 +766,8 @@ function plExec(st, G) {
     case 'break': throw new PlBrk('break вне цикла');
     case 'continue': throw new PlCont('continue вне цикла');
     case 'expr': plEval(st.e, G); return;
+    case 'seq': plExecAll(st.stmts, G); return;
+    case 'pywith': plWith(st, G); return;
     case 'assign': { const v = plEval(st.value, G); for (const t of st.targets) plAssign(t, plClone(v) === v ? v : v, G); return; }
     case 'aug': { const cur = plEval(st.target, G); plAssign(st.target, plBin(st.op, cur, plEval(st.value, G)), G); return; }
     case 'pydef': { if (!G.fr && PL_NATIVE.has(st.name)) return; const f = plMakeFn(st.name, st.params, st.body, false, G); plStore(G, st.name, plDecorate(f, st.dec, G)); return; }
@@ -764,7 +834,7 @@ function plDel(t, G) {
   if (t.k === 'idx') {
     const o = plEval(t.o, G), i = plEval(t.i, G);
     if (Array.isArray(o)) { const k = i < 0 ? o.length + i : i; if (k < 0 || k >= o.length) throw new PlErr('индекс вне списка'); o.splice(k, 1); return; }
-    if (o instanceof Map) { if (!o.has(i)) throw new PlErr('нет ключа ' + plRepr(i)); o.delete(i); return; }
+    if (o instanceof Map) { const k = plMapKey(o, i); if (!o.has(k)) throw new PlErr('нет ключа ' + plRepr(i)); o.delete(k); return; }
     if (o instanceof PlObj && plUserCall(o, '__delitem__', [i]) !== undefined) return;
     throw new PlErr('del по индексу для этого значения не поддерживается');
   }
@@ -917,7 +987,8 @@ function plStmtFrom(head, L, ctx) {
     case 'stop': { const p = /^(\w+)/.exec(rest); return p ? { k: 'stop', ch: p[1] } : { k: 'nop' }; }
     case 'voice': { const s = plStrAt(rest.trim()); return s ? { k: 'play', ch: 'voice', file: s.value, loop: false } : { k: 'nop' }; }
     case 'pause': { const n = rest.trim(); return { k: 'pause', secs: n ? plParseSafe(n, ctx, L) : null }; }
-    case 'window': case 'nvl': case 'camera': case 'on': case 'rpy': return { k: 'nop' };
+    case 'nvl': return /^clear\b/.test(rest.trim()) ? { k: 'nvlclear' } : { k: 'nop' };         // nvl clear очищает страницу; nvl show / hide страницу не меняют
+    case 'window': case 'camera': case 'on': case 'rpy': return { k: 'nop' };
     case 'define': case 'default': return plDefine(kw, rest, ctx, L);
     case 'image': return plImage(rest, ctx);
     case 'python': return { k: 'nop' };
@@ -933,13 +1004,13 @@ function plDefine(kw, rest, ctx, L) {
   const m = /^(?:(-?\d+)\s+)?([A-Za-z_][\w.]*)\s*=\s*(.*)$/.exec(rest);
   if (!m) return { k: 'nop' };
   const name = m[2], expr = m[3], prio = m[1] ? +m[1] : 0;
-  const ch = /^(?:renpy\.)?(?:Dynamic)?Character\s*\(([\s\S]*)\)\s*$/.exec(expr);
+  const ch = /^(?:renpy\.)?(?:Dynamic|NVL|ADV)?Character\s*\(([\s\S]*)\)\s*$/.exec(expr);
   if (ch) {
     const body = ch[1];
     const nm = plStrAt(plUnwrapTr(body).trim());
     const dyn = /^(?:renpy\.)?DynamicCharacter/.test(expr);          // DynamicCharacter("player"): имя берётся из переменной, значит, в тексте это [player]
     const col = /\bcolor\s*=\s*(["'])([^"']+)\1/.exec(body), wc = /\bwhat_color\s*=\s*(["'])([^"']+)\1/.exec(body);
-    ctx.chars.set(name, { name: nm ? (dyn ? '[' + nm.value + ']' : nm.value) : (/^\s*None\b/.test(body) ? '' : name), color: col ? col[2] : '', whatColor: wc ? wc[2] : '' });
+    ctx.chars.set(name, { name: nm ? (dyn ? '[' + nm.value + ']' : nm.value) : (/^\s*None\b/.test(body) ? '' : name), color: col ? col[2] : '', whatColor: wc ? wc[2] : '', nvl: /^(?:renpy\.)?NVLCharacter/.test(expr) || /\bkind\s*=\s*nvl\b/.test(body) });     // nvl: реплики копятся на странице до «nvl clear»
     return { k: 'nop' };
   }
   if (name === 'persistent.endings' || name.startsWith('persistent.vn_') || name.startsWith('config.') || name.startsWith('gui.') || name.startsWith('preferences.') || name.startsWith('build.')) return { k: 'nop' };
@@ -973,10 +1044,11 @@ function plImage(rest, ctx) {
 
 /** Разбор всех файлов: { labels, images, chars, inits, warns } */
 function plParseScript(files) {
-  const prog = { labels: new Map(), images: new Map(), chars: new Map(), inits: [], warns: [] };
+  const prog = { labels: new Map(), images: new Map(), chars: new Map(), inits: [], warns: [], xforms: new Set() };
   const ctx = { warn: m => prog.warns.push(m), chars: prog.chars, images: prog.images };
   for (const f of files) {
     const lines = plLogicalLines(f.text, f.path);
+    if (/renpy\.input\b/.test(f.text)) prog.usesInput = true;
     const pos = { i: 0 };
     const top = plBlock(lines, pos, 0, ctx, prog, true);
     const gen = /Сгенерировано «Картой новеллы»|Generated by Story Map/.test(String(f.text || '').slice(0, 600));    // файл собран самой программой (концовки, достижения, галерея)
@@ -1015,6 +1087,7 @@ function plBlock(lines, pos, indent, ctx, prog, topLevel, mode) {
       const im = kw === 'init' ? /^init(?:\s+(-?\d+))?\s+python\b/.exec(L.head) : /^python\s+early\b/.exec(L.head);   // init [N] python и python early: код выполняется при запуске игры, в том числе def-функции
       if (im) { out.push({ k: 'init', py: true, stmts: plPyBody(lines, pos, L.ind, ctx), prio: kw === 'python' ? -1000 : im[1] ? +im[1] : 0, line: L.no, file: L.file }); continue; }
     }
+    if (L.colon && kw === 'transform') { const xm = /^transform\s+([A-Za-z_]\w*)/.exec(L.head); if (xm) prog.xforms.add(xm[1]); }     // имя transform в python-коде (al.show("idle", genpos)) — просто значение
     if (L.colon && (kw === 'init' || kw === 'screen' || kw === 'style' || kw === 'transform' || kw === 'translate' || kw === 'layeredimage' || kw === 'testcase')) { plSkip(lines, pos, L.ind); continue; }
     if (L.colon && kw === 'python') { out.push(plPyBlock(lines, pos, L, ctx)); continue; }
     if (L.colon && kw === 'menu') { out.push(plParseMenu(lines, pos, L, ctx, prog)); continue; }
@@ -1132,13 +1205,29 @@ function plPyBody(lines, pos, parentInd, ctx) {
       if (tg && it) out.push({ k: 'pyfor', target: tg, iter: it, body: b });
       continue;
     }
-    if (kw === 'with' || kw === 'async') {
-      ctx.warn('строка ' + l.no + ': «' + kw + '» в python-блоке не поддерживается — пропущено вместе с вложенным кодом');
+    if (kw === 'async') {
+      ctx.warn('строка ' + l.no + ': «async» в python-блоке не поддерживается — пропущено вместе с вложенным кодом');
       while (pos.i < lines.length && lines[pos.i].ind > l.ind) pos.i++;
       continue;
     }
+    if (kw === 'with') {
+      const cs = plColonSplit(kwm[2]);
+      if (!cs) { ctx.warn('строка ' + l.no + ': после «with» нет двоеточия'); continue; }
+      let head = cs[0].trim();
+      if (/^\([\s\S]*\)$/.test(head) && /\bas\b/.test(head)) head = head.slice(1, -1);          // with (a as x, b as y):
+      const items = []; let ok = true;
+      for (const part of plSplitTop(head)) {
+        const am = /^([\s\S]+?)\s+as\s+([A-Za-z_][\w.]*|\([^)]*\))\s*$/.exec(part);
+        const e = plParseSafe(am ? am[1] : part, ctx, l), tg = am ? plParseSafe(am[2], ctx, l) : null;
+        if (!e || (am && !tg)) { ok = false; break; }
+        items.push({ e, as: tg });
+      }
+      const b = body(l, cs[1]);
+      if (ok && items.length) out.push({ k: 'pywith', items, body: b, line: l.no });
+      continue;
+    }
     const st = plPySimple(text, l, ctx);
-    if (st.k !== 'nop') out.push(st);
+    if (st.k !== 'nop') { st.line = l.no; out.push(st); }
   }
   return out;
 }
@@ -1332,6 +1421,7 @@ class PlGame {
     this.achData = opt.ach || { list: [], all: [], cg: [] };
     this.maxSteps = opt.maxSteps || 200000;
     this.warns = []; this.warnSet = new Set(); this.warnMore = false;
+    this.liveInput = !!opt.liveInput; this.inAns = null; this.inIdx = 0; this.inLive = false;       // liveInput: renpy.input спрашивает игрока (окно плеера), а не подставляет ответ
     this.rndFn = opt.rndFn || null; this.rndSnap = !!opt.rndSnap; this.noHist = !!opt.noHist; this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];   // случайность: единая точка roll() и хук rndFn (тест случайных событий)
     const G = this;
     const rlib = plRandomLib(G);
@@ -1346,7 +1436,14 @@ class PlGame {
         has_label: l => G.prog.labels.has(l), restart_interaction: () => null, block_rollback: () => null,
         music: { play: () => null, stop: () => null, set_volume: () => null, register_channel: () => null, get_playing: () => null }, sound: { play: () => null, stop: () => null, set_volume: () => null },
         // ввод с клавиатуры плеер не показывает: подставляется значение по умолчанию (или «Игрок»), и об этом сказано в замечаниях
-        input: (prompt, dflt) => { const v = typeof dflt === 'string' && dflt ? dflt : (typeof S !== 'undefined' && S.lang === 'en' ? 'Player' : 'Игрок'); G.warn('renpy.input: поле ввода в плеере не показывается, подставлено «' + v + '»'); return v; },
+        input: plKwFn(function (prompt, ...rest) {
+          let kw = new Map(); if (rest.length && rest[rest.length - 1] instanceof PlKw) kw = rest.pop().m;
+          const d0 = rest.length ? rest[0] : kw.get('default'), len = rest.length > 3 ? rest[3] : kw.get('length');
+          const info = { prompt: plStr(prompt), dflt: typeof d0 === 'string' ? d0 : '', length: Number.isFinite(+len) && +len > 0 ? Math.min(+len, 200) : 0 };
+          if (G.inAns && G.inIdx < G.inAns.length) return G.inAns[G.inIdx++];           // ответ игрока на повторном выполнении оператора
+          if (G.liveInput && G.inLive) throw new PlInputSig(info);
+          const v = info.dflt || (typeof S !== 'undefined' && S.lang === 'en' ? 'Player' : 'Игрок'); G.warn('renpy.input: здесь поле ввода не показывается, подставлено «' + v + '»'); return v;
+        }),
         jump: l => { throw new PlJumpSig('jump', plStr(l)); }, call: l => { throw new PlJumpSig('call', plStr(l)); }, return_statement: () => { throw new PlJumpSig('return', ''); },
         variant: () => false, seen_label: () => false, loadable: () => false, get_screen: () => null, substitute: t => t, displayable: d => d,
       }, Object.fromEntries('redraw show_screen hide_screen call_screen transition with_statement save_persistent end_replay play show hide image free_memory take_screenshot checkpoint retain_after_load'.split(' ').map(n => [n, () => null]))),
@@ -1369,7 +1466,10 @@ class PlGame {
       endings_count: () => G.persistent.endings.size,
       endings_total: () => G.endingsData.list.length,
     };
+    this.names.nvl = 'nvl'; this.names.adv = 'adv';             // Character("Имя", kind=nvl)
+    { const G0 = this; Object.assign(this.names, { nvl_clear: () => { G0.nvlPage = []; return null; }, nvl_show: () => null, nvl_hide: () => null }); }
     for (const n of PL_TRANS_NAMES) this.names[n] = n;   // встроенные переходы и позиции Ren'Py: в $ renpy.transition(dissolve) это просто имена
+    for (const n of prog.xforms || []) if (!(n in this.names)) this.names[n] = new PlInert(n);   // transform из проекта: имя можно передать в python-код (al.show("idle", genpos))
     PL_CUR = this; plInstallRenpy(this);
     this.reset();
   }
@@ -1385,7 +1485,7 @@ class PlGame {
     return v;
   }
   warn(msg) {
-    if (this.mute) return;
+    if (this.mute) { if (!this.muteFirst) this.muteFirst = msg; return; }
     const m = (this.curLabel ? '[' + this.curLabel + '] ' : '') + msg;
     if (this.warnSet.has(m)) return;
     if (this.warns.length >= PL_WARN_MAX) { if (!this.warnMore) { this.warnMore = true; this.warns.push('…дальше замечания не записываются: их уже больше ' + PL_WARN_MAX + ' (так бывает, когда игра ведёт код, который плеер не понимает)'); } return; }
@@ -1398,19 +1498,29 @@ class PlGame {
     this.disp = { layers: [], music: null };
     this.notices = []; this.fx = []; this.trans = null; this.quit = false; this.curLabel = ''; this.lastSay = null; this.over = false; this.pend = null;
     this.curStmt = null; this.stmtSnap = null; this.stmtSnapFor = null; this.stmtFeed = [];
+    this.inAns = null; this.inIdx = 0; this.inLive = false; this.muteFirst = ''; this.nvlPage = [];
     this.fns = {}; this.mods = {}; this.sayQ = []; this.fr = null; this.depth = 0; this.calls = 0; this.ops = 0; this.mute = false; this.hide = new Set();     // fns — функции из def; fr — кадр выполняемой функции (локальные переменные)
-    const bad = new Map();     // одинаковая причина → имена: «значения не вычислены (14): …» одной строкой, а не четырнадцатью
+    const bad = new Map(), softBad = new Map();     // одинаковая причина → имена: «значения не вычислены (14): …» одной строкой, а не четырнадцатью
     for (const s of this.prog.inits) {
       if (s.py) { this.runInitPy(s); continue; }
-      const mute0 = this.mute; if (s.soft) this.mute = true;
+      const mute0 = this.mute; if (s.soft) { this.mute = true; this.muteFirst = ''; }
       try {
         const v = plEval(s.ast, this);
         if (s.once && this.has(s.name)) continue;
         plAssign(this.lhs(s.name), v, this);
         if (s.soft && v instanceof PlInert) this.hide.add(s.name);       // define slow = Dissolve(1.0): имя нужно, но в «Переменных» оно только мешает
-      } catch (e) { if (s.soft) continue; const m = String(e.message || e); if (!bad.has(m)) bad.set(m, []); bad.get(m).push(s.name); }
+      } catch (e) {
+        if (s.soft) {
+          // define hero = Hero(…) не вычислилось: имя остаётся заглушкой, чтобы hero.grant() и hero.name дальше не сыпали замечаниями; причина одной строкой
+          if (!/\./.test(s.name) && !Object.prototype.hasOwnProperty.call(this.vars, s.name)) { this.vars[s.name] = new PlInert(s.name); this.hide.add(s.name); }
+          const m0 = String(this.muteFirst || (e instanceof PlErr ? e.message : plJsErr(e))); if (!softBad.has(m0)) softBad.set(m0, []); softBad.get(m0).push(s.name);
+          continue;
+        }
+        const m = String(e.message || e); if (!bad.has(m)) bad.set(m, []); bad.get(m).push(s.name);
+      }
       finally { this.mute = mute0; }
     }
+    for (const [m, names] of softBad) this.warn((names.length === 1 ? 'объект «' + names[0] + '» не создан' : 'объекты не созданы (' + names.length + '): ' + names.slice(0, 6).map(n => '«' + n + '»').join(', ') + (names.length > 6 ? ', …' : '')) + ': ' + m + '; их поля и методы пропускаются');
     for (const [m, names] of bad) this.warn(names.length === 1 ? 'значение «' + names[0] + '» не вычислено: ' + m : 'значения не вычислены (' + names.length + '): ' + names.slice(0, 6).map(n => '«' + n + '»').join(', ') + (names.length > 6 ? ', …' : '') + ': ' + m);
     if (this.initVars) for (const k of Object.keys(this.initVars)) this.vars[k] = plClone(this.initVars[k]);
   }
@@ -1424,7 +1534,7 @@ class PlGame {
         if (st.k === 'assign') for (const t of st.targets) if (t.k === 'name' && /^[A-Z][A-Z0-9_]*$/.test(t.n)) this.hide.add(t.n);   // ENDINGS, ENDING_RULES: константы, в «Переменных» они только мешают
       } catch (e) {
         if (s.gen || plInitQuiet(st)) continue;
-        fails++; if (!first) first = String(e && e.message || e);
+        fails++; if (!first) first = (e instanceof PlErr ? String(e.message) : plJsErr(e)) + (st.line ? ' (строка ' + st.line + ')' : '');
       }
     }
     this.mute = false;
@@ -1445,10 +1555,10 @@ class PlGame {
     this.curLabel = l.name; if (this.onLabel) this.onLabel(l.name);
     return this.run();
   }
-  snap() { return { frames: this.frames.map(f => ({ body: f.body, i: f.i, base: f.base, label: f.label, next: f.next })), vars: plClone(this.vars), disp: plClone(this.disp), logLen: this.log.length, lastSay: this.lastSay, curLabel: this.curLabel }; }
+  snap() { return { frames: this.frames.map(f => ({ body: f.body, i: f.i, base: f.base, label: f.label, next: f.next })), vars: plClone(this.vars), disp: plClone(this.disp), logLen: this.log.length, lastSay: this.lastSay, curLabel: this.curLabel, nvl: this.nvlPage.slice() }; }
   restore(s) {
     this.frames = s.frames.map(f => ({ body: f.body, i: f.i, base: f.base, label: f.label, next: f.next }));
-    this.vars = plClone(s.vars); this.disp = plClone(s.disp); this.log.length = s.logLen; this.lastSay = s.lastSay; this.curLabel = s.curLabel;
+    this.vars = plClone(s.vars); this.disp = plClone(s.disp); this.log.length = s.logLen; this.lastSay = s.lastSay; this.curLabel = s.curLabel; this.nvlPage = s.nvl ? s.nvl.slice() : [];
     this.over = false; this.pend = null; this.notices = []; this.fx = []; this.trans = null; this.quit = false; this.fr = null; this.depth = 0;
   }
   /** Откат делается к реплике или выбору: паузы точками возврата не считаются (как в Ren'Py), иначе «Назад» попадал на паузу, она сама шла дальше, и казалось, что откат не сработал. */
@@ -1460,6 +1570,7 @@ class PlGame {
   back() {
     if (!this.canBack) return null;
     if (!(this.pend && (this.pend.type === 'end' || this.pend.type === 'error'))) this.hist.pop();   // текущее событие снова появится при повторе
+    this.inAns = null;
     let s = this.hist.pop();
     while (s.k === 'pause') s = this.hist.pop();                                                        // canBack гарантирует, что ниже есть реплика или выбор
     this.restore(s);
@@ -1468,7 +1579,7 @@ class PlGame {
   /** Переход на метку без сброса переменных (кнопка «с блока»). */
   startAt(label) {
     const l = this.prog.labels.get(label); if (!l) return { type: 'error', text: 'Нет метки «' + label + '»' };
-    this.frames = [{ body: l.body, i: 0, base: true, label: l.name, next: l.next }]; this.curLabel = l.name; this.over = false; this.pend = null; if (this.onLabel) this.onLabel(l.name);
+    this.frames = [{ body: l.body, i: 0, base: true, label: l.name, next: l.next }]; this.curLabel = l.name; this.over = false; this.pend = null; this.nvlPage = []; if (this.onLabel) this.onLabel(l.name);
     return this.run();
   }
   advance() { return this.run(); }
@@ -1516,7 +1627,7 @@ class PlGame {
         if (ev) return ev;
       } catch (e) {
         if (e instanceof PlRndFork) throw e;
-        this.warn('строка ' + (s.line || '?') + ': ' + (e instanceof PlErr ? e.message : 'ошибка: ' + (e && e.message || e)));
+        this.warn('строка ' + (s.line || '?') + ': ' + (e instanceof PlErr ? e.message : 'ошибка: ' + plJsErr(e)));
         if (this.frames[this.frames.length - 1] === f && f.body[f.i] === s) f.i++;
       }
     }
@@ -1543,15 +1654,23 @@ class PlGame {
         const ext = s.who === 'extend' && this.lastSay ? this.lastSay : null, tag = ext && ext.tag ? ext.tag : s.who;   // extend продолжает реплику того же персонажа: цвет и тег берём у неё
         const spv = !s.sp && !this.prog.chars.has(tag) && this.vars[tag] instanceof PlSpeaker ? this.vars[tag] : null;      // персонаж, созданный в коде: $ e = Character("Имя")
         const ch = s.sp || (spv && spv.sp) || this.prog.chars.get(tag);
-        let who = s.who === 'centered' || s.who === 'vcentered' || s.who === 'narrator' || s.who === 'extend' ? '' : (ch ? ch.name : s.who);
+        let who = s.who === 'centered' || s.who === 'vcentered' || s.who === 'narrator' || s.who === 'extend' || s.who === 'nvl_narrator' ? '' : (ch ? ch.name : s.who);
         if (ext) who = ext.who;
         who = this.interp(who);
         let text = this.interp(s.text);
         if (s.who === 'extend' && this.lastSay) text = this.lastSay.text + text;
         const rich = plRich(text);
         const ev = { type: 'say', who, color: ch ? ch.color : '', whatColor: ch ? ch.whatColor : '', rich, text: plPlain(rich), centered: s.who === 'centered' || s.who === 'vcentered', noWait: !!rich.nw, tag };
-        this.lastSay = { who, text, tag };
+        const narr = !tag ? this.prog.chars.get('narrator') : null;           // define narrator = Character(None, kind=nvl): безымянные реплики идут на страницу
+        const nvl = s.who === 'nvl_narrator' || !!(ch && ch.nvl) || !!(narr && narr.nvl) || !!(ext && ext.nvl);
+        this.lastSay = { who, text, tag, nvl };
         this.log.push({ who, text: ev.text, color: ev.color, label: this.curLabel });
+        if (nvl) {                                                   // страница NVL: все реплики с прошлого «nvl clear»; extend дописывает последнюю строку
+          const en = { who, color: ev.color, whatColor: ev.whatColor, rich, text: ev.text };
+          if (ext && ext.nvl && this.nvlPage.length) this.nvlPage[this.nvlPage.length - 1] = en; else this.nvlPage.push(en);
+          if (this.nvlPage.length > 40) this.nvlPage.shift();
+          ev.nvl = this.nvlPage.slice(); ev.centered = false;
+        }
         return this.fin(ev);
       }
       case 'menu': {
@@ -1560,7 +1679,7 @@ class PlGame {
         if (!items.some(x => x.ok)) { this.warn('в меню нет доступных выборов — меню пропущено'); if (!this.noHist) this.hist.pop(); f.i++; return null; }
         let prompt = null;
         if (s.prompt) { const ch = this.prog.chars.get(s.prompt.who); const rich = plRich(this.interp(s.prompt.text)); prompt = { who: ch ? this.interp(ch.name) : this.interp(s.prompt.who), rich, text: plPlain(rich), color: ch ? ch.color : '' }; }
-        const ev = { type: 'menu', items, prompt, stmt: s };
+        const ev = { type: 'menu', items, prompt, stmt: s, page: this.lastSay && this.lastSay.nvl && this.nvlPage.length ? this.nvlPage.slice() : null };
         return this.fin(ev);
       }
       case 'pause': {
@@ -1572,17 +1691,9 @@ class PlGame {
       }
       case 'py': {
         if (!s.ast) s.ast = plParseStmt(s.code);
-        f.i++;
-        try { plExec(s.ast, this); } catch (e) { if (e instanceof PlJumpSig) { const r = this.applySig(e); this.flushSay(); return r; } if (e instanceof PlRet) { this.flushSay(); return null; } this.flushSay(); throw e; }
-        this.flushSay();
-        return null;
+        return this.runPyStmt(s, f, () => plExec(s.ast, this));
       }
-      case 'pyblock': {
-        f.i++;
-        try { for (const st of s.stmts) plExec(st, this); } catch (e) { if (e instanceof PlJumpSig) { const r = this.applySig(e); this.flushSay(); return r; } if (e instanceof PlRet) { this.flushSay(); return null; } this.flushSay(); throw e; }
-        this.flushSay();
-        return null;
-      }
+      case 'pyblock': return this.runPyStmt(s, f, () => { for (const st of s.stmts) plExec(st, this); });
       case 'if': {
         f.i++;
         for (const br of s.branches) if (this.truthy(br.cond)) { if (br.body.length) this.frames.push({ body: br.body, i: 0, base: false }); return null; }
@@ -1624,6 +1735,7 @@ class PlGame {
       case 'stop': { f.i++; if (s.ch === 'music') this.disp.music = null; return null; }
       case 'init': { f.i++; return null; }
       case 'nop': f.i++; return null;
+      case 'nvlclear': f.i++; this.nvlPage = []; return null;
       default: this.warn('строка ' + (s.line || '?') + ': не понимаю «' + String(s.text || s.k).slice(0, 60) + '» — пропущено'); f.i++; return null;
     }
   }
@@ -1632,6 +1744,39 @@ class PlGame {
     if (!this.sayQ || !this.sayQ.length) return;
     const st = this.curStmt, body = this.sayQ.splice(0).map(q => ({ k: 'say', who: q.sp.tag || '_py', sp: q.sp.sp || null, text: q.text, line: st && st.line, file: st && st.file }));
     this.frames.push({ body, i: 0, base: false });
+  }
+  /** Оператор с python-кодом. При живом вводе (renpy.input) перед ним запоминается состояние: если код спросит игрока, оператор откатывается и выполняется заново с готовым ответом. */
+  runPyStmt(s, f, body) {
+    const live = this.liveInput && this.prog.usesInput;
+    let pre = null;
+    if (live) { pre = this.snap(); pre.notices = this.notices.slice(); pre.fx = this.fx.slice(); pre.trans = this.trans; this.inIdx = 0; this.inLive = true; }
+    f.i++;
+    try { body(); }
+    catch (e) {
+      if (e instanceof PlInputSig) { this.inLive = false; return this.askInput(e.info, pre); }
+      this.inAns = null; this.inLive = false;
+      if (e instanceof PlJumpSig) { const r = this.applySig(e); this.flushSay(); return r; }
+      if (e instanceof PlRet) { this.flushSay(); return null; }
+      this.flushSay(); throw e;
+    }
+    this.inAns = null; this.inLive = false;
+    this.flushSay();
+    return null;
+  }
+  askInput(info, pre) {
+    const n = pre.notices, fx = pre.fx, tr = pre.trans;
+    const rich = plRich(this.interp(info.prompt));                   // вопрос подставляется с теми значениями, какие были в момент вызова
+    this.restore(pre); this.notices = n; this.fx = fx; this.trans = tr; this.sayQ = [];
+    if (!this.noHist) this.hist.push(Object.assign(pre, { k: 'input' }));       // как реплика и выбор, вопрос — точка отката: «Назад» после ответа возвращает к нему
+    return this.fin({ type: 'input', prompt: plPlain(rich), text: plPlain(rich), rich, value: info.dflt, length: info.length });
+  }
+  /** Ответ игрока на вопрос renpy.input: запоминается, оператор выполняется заново. */
+  answerInput(text) {
+    const p = this.pend; if (!p || p.type !== 'input') return this.run();
+    (this.inAns || (this.inAns = [])).push(String(text == null ? '' : text));
+    this.log.push({ who: '', text: String(text), choice: true });
+    this.pend = null;
+    return this.run();
   }
   resolveImage(words, isScene) {
     const key = words.join(' ');

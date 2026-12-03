@@ -578,19 +578,21 @@ function plPySay(G, who, text) {
   q.push({ sp, text: tx });
   return null;
 }
-const plCharacter = dyn => plKwFn(function (...a) {
+const plCharacter = (dyn, nvl) => plKwFn(function (...a) {
   const { kw, a: p } = plKwSplit(a);
   const nm = p[0] === null || p[0] === undefined ? '' : plStr(p[0]);
-  const c = kw.get('color'), w = kw.get('what_color');
-  return new PlSpeaker(null, { name: dyn && nm ? '[' + nm + ']' : nm, color: typeof c === 'string' ? c : '', whatColor: typeof w === 'string' ? w : '' });
+  const c = kw.get('color'), w = kw.get('what_color'), kd = kw.get('kind');
+  return new PlSpeaker(null, { name: dyn && nm ? '[' + nm + ']' : nm, color: typeof c === 'string' ? c : '', whatColor: typeof w === 'string' ? w : '', nvl: !!nvl || kd === 'nvl' || (kd instanceof PlSpeaker && !!kd.sp && !!kd.sp.nvl) });
 });
-Object.assign(PL_FUNCS, { Character: plCharacter(false), ADVCharacter: plCharacter(false), NVLCharacter: plCharacter(false), DynamicCharacter: plCharacter(true), __: v => v });
+Object.assign(PL_FUNCS, { Character: plCharacter(false), ADVCharacter: plCharacter(false), NVLCharacter: plCharacter(false, true), DynamicCharacter: plCharacter(true), __: v => v });
 /** Безвредные заглушки оформления Ren'Py: код вроде $ x = Text("…") или define flash = Fade(.1, 0, .5) не даёт замечаний и ничего не делает. */
 for (const n of ('Text Image Solid Fixed Frame Null Transform Position At Function SetVariable SetField SetDict ToggleVariable ToggleField SetScreenVariable ToggleScreenVariable ' +
   'Return Jump Call Show Hide Notify Play Stop Queue Pause Dissolve ImageDissolve AlphaDissolve Fade Pixellate MoveTransition CropMove PushMove ComposeTransition MultipleTransition ZoomInOut ' +
   'Color Gallery MusicRoom ConditionSwitch DynamicDisplayable LiveComposite LiveCrop Tile Window VBox HBox Grid Viewport Motion Animation Movie Alpha ShowMenu Quit Confirm OpenURL ' +
   'Preference MainMenu Rollback RollForward Skip Replay FileSave FileLoad FileAction FileDelete Screenshot Help If NullAction AddToSet RemoveFromSet SelectedIf SensitiveIf Scroll ' +
-  'StopSkipping Language Mixer HideInterface Camera ImageReference Flatten Crop Scale Composite Zoom Rotate Revolve Move Easeout Ease Easein Pan').split(' ')) PL_FUNCS[n] = new PlInert(n);
+  'StopSkipping Language Mixer HideInterface Camera ImageReference Flatten Crop Scale Composite Zoom Rotate Revolve Move Easeout Ease Easein Pan ' +
+  'Placeholder Live2D ParameterizedText SpriteManager Drag DragGroup AlphaMask AnimatedValue StaticValue DictValue FieldValue VariableValue ScreenVariableValue DictInputValue FieldInputValue VariableInputValue ' +
+  'ScreenVariableInputValue ToggleDict SetLocalVariable ToggleLocalVariable Dismiss ShowTransient CurrentScreenName FileTakeScreenshot FileUsedSlots FileSlotName FileSaveName FileTime FileNewest FileLoadable').split(' ')) PL_FUNCS[n] = new PlInert(n);
 for (const n of ['im', 'ui', 'achievement', 'style', 'layout', 'theme', 'define', 'iap']) if (!(n in PL_FUNCS)) PL_FUNCS[n] = new PlInert(n);
 const PL_RPY_VERSION = [8, 3, 0, 24071200];
 /** Недостающие функции renpy.*: безобидные ответы на вопросы («идёт ли пропуск?») и несколько настоящих (renpy.say, renpy.scene). */
@@ -602,6 +604,7 @@ function plInstallRenpy(G) {
     windows: false, macintosh: false, linux: true, android: false, ios: false, mobile: false, web: false, emscripten: false,
     in_rollback: () => false, is_skipping: () => false, is_seen: () => false, is_start_interaction: () => false, in_fixed_rollback: () => false,
     fix_rollback: () => null, suspend_rollback: () => null, can_load: () => false, list_saved_games: () => [], save: () => null, load: () => null, unlink_save: () => null, rename_save: () => null, copy_save: () => null,
+    file: () => new PlInert('renpy.file'), open_file: () => new PlInert('renpy.open_file'), loadable: () => false, list_files: () => [], known_languages: () => [],
     exists: () => false, image_exists: n => G.images.has(plStr(n).trim()), get_game_runtime: () => 0, get_say_attributes: () => null, last_say: () => null,
     get_mouse_pos: () => [0, 0], get_physical_size: () => [1280, 720], get_renderer_info: () => new Map(), vibrate: () => null, log: () => null, dynamic: () => null,
     say: plKwFn(function (who, what) { return plPySay(G, who, what); }),

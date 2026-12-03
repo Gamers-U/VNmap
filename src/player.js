@@ -53,6 +53,10 @@ Object.assign(D, {
   'pl.menu.node': ['Играть с этого блока', 'Play from this block'],
   'pl.click': ['Щёлкните или нажмите пробел', 'Click or press Space'],
   'pl.start.at': ['Старт с блока «{0}»', 'Starting at block "{0}"'],
+  'pl.in.ok': ['Готово', 'Done'],
+  'pl.in.ph': ['Ваш ответ', 'Your answer'],
+  'pl.in.hint': ['Enter — отправить. Так игра спрашивает имя или слово (renpy.input).', 'Enter to send. This is how the game asks for a name or a word (renpy.input).'],
+  'pl.in.len': ['Enter — отправить. Не больше {0} знаков.', 'Enter to send. Up to {0} characters.'],
   'pl.nodef': ['Блок «{0}» не попал в сборку (проверьте окно «Сборка»)', 'Block "{0}" did not make it into the build (see the Build window)'],
 });
 
@@ -116,7 +120,7 @@ async function plCompile(st) {
   const pk = P.name || 'project';
   if (st.profile) { st.store = tpStore(st.profile); st.persist = st.store.endings; st.achSet = st.store.ach; }       // у профиля свои концовки и достижения: общие не трогаем
   else { st.persist = PL_ENDINGS[pk] || (PL_ENDINGS[pk] = new Set()); st.achSet = PL_ACH[pk] || (PL_ACH[pk] = new Set()); }
-  st.g = new PlGame(st.prog, Object.assign({ endings: R.endingsData, persist: st.persist, ach: R.achData, achPersist: st.achSet }, st.profile ? tpGameOpts(st.profile, st.store) : {}));
+  st.g = new PlGame(st.prog, Object.assign({ endings: R.endingsData, persist: st.persist, ach: R.achData, achPersist: st.achSet, liveInput: true }, st.profile ? tpGameOpts(st.profile, st.store) : {}));
   st.g.onLabel = lbl => {
     lgLabel(st, lbl);
     const hit = st.byLabel.get(lbl);
@@ -194,9 +198,10 @@ function plBuild(st, m) {
   st.box = h('div', { class: 'pl-box', hidden: true }, st.nameEl, st.textEl, h('div', { class: 'pl-more' }, icon('down', 14)));
   st.menuEl = h('div', { class: 'pl-menu', hidden: true });
   st.centerEl = h('div', { class: 'pl-center', hidden: true });
+  st.nvlEl = h('div', { class: 'pl-nvl', hidden: true });
   st.noteEl = h('div', { class: 'pl-note' });
   st.endEl = h('div', { class: 'pl-end', hidden: true });
-  st.stage = h('div', { class: 'pl-stage' }, st.scene, st.centerEl, st.menuEl, st.box, st.noteEl, st.endEl);
+  st.stage = h('div', { class: 'pl-stage' }, st.scene, st.nvlEl, st.centerEl, st.menuEl, st.box, st.noteEl, st.endEl);
   st.stage.addEventListener('click', e => { if (e.target.closest('.pl-menu button, .pl-end button')) return; plNext(st); });
   const tb = (ic, tip, fn, id) => h('button', { class: 'btn icon', 'data-tip': tip, id, onclick: ev => { ev.stopPropagation(); fn(ev.currentTarget); } }, icon(ic, 17));
   st.btnBack = tb('undo', t('pl.back'), () => plBack(st), 'pl-back');
@@ -278,10 +283,11 @@ function plShow(st, ev, silent) {
   for (const n of ev.notices || []) {
     if (n.type === 'ending') { lgEnding(st, n.key, n.text); plNote(st, t('pl.ending.got', n.text)); } else if (n.type === 'ach') plNote(st, t('pl.ach.got', n.text)); else if (n.type === 'notify') plNote(st, n.text); else if (n.type === 'movie') plNote(st, t('pl.movie', n.text));
   }
-  st.box.hidden = true; st.menuEl.hidden = true; st.centerEl.hidden = true; st.endEl.hidden = true;
+  st.box.hidden = true; st.menuEl.hidden = true; st.centerEl.hidden = true; st.endEl.hidden = true; st.nvlEl.hidden = true; st.stage.classList.remove('nvl');
   st.menuEl.replaceChildren(); st.stage.classList.remove('over');
-  if (ev.type === 'say') plSay(st, ev, silent);
+  if (ev.type === 'say') { if (ev.nvl) plSayNvl(st, ev, silent); else plSay(st, ev, silent); }
   else if (ev.type === 'menu') plMenu(st, ev);
+  else if (ev.type === 'input') plInput(st, ev);
   else if (ev.type === 'pause') {
     if (ev.secs != null) plTimer(st, () => { if (st.ev === ev) plShow(st, st.g.advance()); }, Math.max(0, ev.secs) * (st.skip ? 20 : 1000));
     else if (st.skip) plTimer(st, () => { if (st.ev === ev) plShow(st, st.g.advance()); }, 60);
@@ -303,6 +309,10 @@ function plSay(st, ev, silent) {
   if (!centered) { st.centerEl.hidden = true; }
   const tx = plBuildText(ev.rich, ev.whatColor);
   target.replaceChildren(tx.root);
+  plTypeOut(st, tx, silent);
+}
+/** Печать текста по знакам (или сразу, если включён пропуск, скорость «мгновенно» или это откат). */
+function plTypeOut(st, tx, silent) {
   st.typing = null;
   const cps = PL_CPS[plPS().speed === undefined ? 1 : plPS().speed] ?? 55;
   if (st.skip || !cps || silent) { tx.reveal(tx.total); plSchedule(st); return; }
@@ -314,6 +324,25 @@ function plSay(st, ev, silent) {
   }, 16);
   st.timers.add(id);
   st.typing = { id, tx };
+}
+/** Страница NVL: все реплики с прошлого «nvl clear» одним полотном; печатается только последняя строка. */
+function nvlPageRows(st, page, animLast) {
+  st.nvlEl.hidden = false; st.stage.classList.add('nvl'); st.nvlEl.replaceChildren();
+  let lastTx = null;
+  page.forEach((en, i) => {
+    const row = h('div', { class: 'pl-nvl-line' });
+    if (en.who) row.append(h('b', { class: 'pl-nvl-who', style: en.color ? 'color:' + en.color : '' }, en.who), ' ');
+    const tx = plBuildText(en.rich, en.whatColor); row.append(tx.root);
+    st.nvlEl.append(row);
+    if (animLast && i === page.length - 1) lastTx = tx; else tx.reveal(tx.total);
+  });
+  st.nvlEl.scrollTop = st.nvlEl.scrollHeight;
+  return lastTx;
+}
+function plSayNvl(st, ev, silent) {
+  st.read++;
+  const tx = nvlPageRows(st, ev.nvl, true);
+  plTypeOut(st, tx, silent);
 }
 function plFinishTyping(st) {
   if (!st.typing) return;
@@ -332,6 +361,7 @@ function plSchedule(st) {
 function plMenu(st, ev) {
   st.skip = false; plBtns(st);
   const ps = plPS();
+  if (ev.page) nvlPageRows(st, ev.page, false);
   if (ev.prompt) {
     st.box.hidden = false; st.nameEl.hidden = !ev.prompt.who; st.nameEl.textContent = ev.prompt.who || ''; st.nameEl.style.color = ev.prompt.color || '';
     const tx = plBuildText(ev.prompt.rich); st.textEl.replaceChildren(tx.root); tx.reveal(tx.total);
@@ -349,6 +379,20 @@ function plMenu(st, ev) {
     }
   }
   st.stage.classList.add('over');
+}
+/** renpy.input: окошко с вопросом и полем; Enter или кнопка отдаёт ответ игре, и она идёт дальше. */
+function plInput(st, ev) {
+  st.skip = false; st.auto = false; plBtns(st);
+  const inp = h('input', { class: 'inp pl-in-field', type: 'text', value: ev.value || '', spellcheck: 'false', autocomplete: 'off', 'aria-label': ev.text || t('pl.in.ph') });
+  if (ev.length) inp.maxLength = ev.length;
+  let sent = false;
+  const send = () => { if (sent || st.ev !== ev) return; sent = true; plClearTimers(st); plShow(st, st.g.answerInput(inp.value)); };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  const q = h('div', { class: 'pl-in-q' }); q.append(plBuildText(ev.rich).fill());
+  st.menuEl.hidden = false;
+  st.menuEl.replaceChildren(h('div', { class: 'pl-input' }, q, h('div', { class: 'pl-in-row' }, inp, h('button', { class: 'btn primary pl-in-ok', onclick: send }, t('pl.in.ok'))), h('div', { class: 'pl-in-hint' }, ev.length ? t('pl.in.len', ev.length) : t('pl.in.hint'))));
+  st.stage.classList.add('over');
+  setTimeout(() => { if (st.ev === ev) { inp.focus(); inp.select(); } }, 40);
 }
 function plEnd(st, ev) {
   if (ev.type === 'end') lgFinish(st, true);
