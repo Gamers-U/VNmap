@@ -127,7 +127,7 @@ async function arCompute(cfg, ui) {
   const bodyIds = new WeakMap(); let bodyN = 0;
   const bid = b => { let x = bodyIds.get(b); if (!x) { x = ++bodyN; bodyIds.set(b, x); } return x; };
   const keyOf = () => {
-    let v; try { v = JSON.stringify(g.vars, (k, x) => (typeof x === 'function' ? '[f]' : x instanceof Set ? [...x] : x)); } catch (e) { return null; }
+    let v; try { v = rntSer(g.vars); } catch (e) { return null; }       // rntSer понимает объекты классов и ссылки на самих себя
     return g.frames.map(f => bid(f.body) + ':' + f.i + (f.base ? 'b' : '')).join('|') + '#' + v;
   };
 

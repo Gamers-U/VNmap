@@ -490,7 +490,7 @@ function plSide(st) {
     for (const [k, v] of vs) {
       const changed = Object.prototype.hasOwnProperty.call(st.prevVars, k) ? !plSame(st.prevVars[k], v) : false;
       tbl.append(h('div', { class: 'pl-var' + (changed ? ' chg' : '') }, h('span', { class: 'pl-vk' }, k),
-        h('button', { class: 'pl-vv', onclick: () => plEditVar(st, k) }, plRepr(v))));
+        h('button', { class: 'pl-vv', onclick: () => plEditVar(st, k) }, plVarText(v))));
     }
     body.append(tbl);
     st.prevVars = plClone(g.vars);

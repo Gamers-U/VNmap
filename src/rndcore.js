@@ -28,16 +28,22 @@ function rntCfg() {
 /* ---------- мелочи ---------- */
 function rntMix(seed, i) { let h = (seed ^ Math.imul(i + 1, 0x9E3779B1)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x85EBCA6B) >>> 0; h = Math.imul(h ^ (h >>> 13), 0xC2B2AE35) >>> 0; return (h ^ (h >>> 16)) >>> 0; }
 /** Стабильная запись значения (ключи по порядку), чтобы одинаковые состояния получали одинаковый ключ. */
-function rntSer(v) {
+function rntSer(v, seen) {
   if (v === null || v === undefined) return 'n';
   const ty = typeof v;
   if (ty === 'number' || ty === 'boolean') return String(v);
   if (ty === 'string') return JSON.stringify(v);
   if (ty === 'function') return 'f';
-  if (Array.isArray(v)) return '[' + v.map(rntSer).join(',') + ']';
-  if (v instanceof Set) return 'S{' + [...v].map(rntSer).sort().join(',') + '}';
-  if (v instanceof Map) return 'M{' + [...v].map(([k, x]) => rntSer(k) + ':' + rntSer(x)).sort().join(',') + '}';
-  return '{' + Object.keys(v).sort().map(k => k + ':' + rntSer(v[k])).join(',') + '}';
+  seen = seen || new Set();
+  if (seen.has(v)) return '@';                     // объект, ссылающийся сам на себя
+  seen.add(v);
+  try {
+    if (Array.isArray(v)) return '[' + v.map(x => rntSer(x, seen)).join(',') + ']';
+    if (v instanceof Set) return 'S{' + [...v].map(x => rntSer(x, seen)).sort().join(',') + '}';
+    if (v instanceof Map) return 'M{' + [...v].map(([k, x]) => rntSer(k, seen) + ':' + rntSer(x, seen)).sort().join(',') + '}';
+    if (v instanceof PlObj) return 'O' + v.cls.pl.name + rntSer(v.d, seen);
+    return '{' + Object.keys(v).sort().map(k => k + ':' + rntSer(v[k], seen)).join(',') + '}';
+  } finally { seen.delete(v); }
 }
 const rntPersSnap = g => plClone(g.persistent);
 function rntPersPut(g, s) {

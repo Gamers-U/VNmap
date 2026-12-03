@@ -57,8 +57,8 @@ const { launch, ok, done } = require('./lib');
   const i1 = await play(L('define late = base_value() + 1', 'init -2 python:', '    def base_value():', '        return 41', 'init 5 python:', '    later = late * 2', 'default seen = 0',
     'init python:', '    @renpy.pure', '    def dec_fn():', '        return "ok"', '    store.viaStore = 7', 'label start:', '    $ r = [late, later, dec_fn(), viaStore, store.viaStore]', '    e "готово"', '    return'));
   ok(JSON.stringify(i1.vars.r) === '[42,84,"ok",7,7]' && i1.warns.length === 0, 'init -2 выполняется раньше define, init 5 — позже; декоратор не мешает; store.x — обычная переменная', i1);
-  const i2 = await play(L('init python:', '    class Thing:', '        pass', '    def fine():', '        return 3', '    bogus_call(1)', '    config.keymap["x"] = [1]', 'label start:', '    $ r = fine()', '    e "готово"', '    return'));
-  ok(i2.vars.r === 3 && i2.warns.filter(w => /init python/.test(w)).length === 1 && i2.warns.some(w => /«class»/.test(w)), 'неудавшийся оператор в init python не лишает остальных функций; сбой — одно замечание на блок, а config.… молча', i2.warns);
+  const i2 = await play(L('init python:', '    with open("x") as f:', '        pass', '    def fine():', '        return 3', '    bogus_call(1)', '    config.keymap["x"] = [1]', 'label start:', '    $ r = fine()', '    e "готово"', '    return'));
+  ok(i2.vars.r === 3 && i2.warns.filter(w => /init python/.test(w)).length === 1 && i2.warns.some(w => /«with»/.test(w)), 'неудавшийся оператор в init python не лишает остальных функций; сбой — одно замечание на блок, а config.… молча', i2.warns);
   const i3 = await play(L('init python:', '    pre = 1', '    def a_fn(x):', '        return x + pre', 'label start:', '    $ pre = 100', '    $ r1 = a_fn(1)', '    $ g = a_fn', '    $ r2 = g(2)', '    e "готово"', '    return'));
   ok(i3.vars.r1 === 101 && i3.vars.r2 === 102, 'функция читает переменные игры по их текущему значению и сама является значением: g = a_fn', i3);
 
@@ -105,7 +105,7 @@ const { launch, ok, done } = require('./lib');
 
   console.log('— то, что остаётся неподдержанным, по-прежнему одно замечание');
   const u1 = await play(L('init python:', '    class Hero:', '        def __init__(self):', '            self.hp = 3', '    with open("x") as f:', '        pass', 'label start:', '    e "дальше"', '    return'));
-  ok(u1.says[0] === 'дальше' && u1.warns.filter(w => /«class»/.test(w)).length === 1 && u1.warns.filter(w => /«with»/.test(w)).length === 1, 'class и with пропускаются целиком, по замечанию на каждый', u1.warns);
+  ok(u1.says[0] === 'дальше' && u1.warns.filter(w => /«class»/.test(w)).length === 0 && u1.warns.filter(w => /«with»/.test(w)).length === 1, 'with пропускается целиком одним замечанием, а class выполняется', u1.warns);
 
   console.log('— справка и «Что нового»');
   const cl = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'changelog.json'), 'utf8'));
