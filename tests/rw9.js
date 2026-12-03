@@ -62,6 +62,17 @@ const { launch, ok, done } = require('./lib');
   const i3 = await play(L('init python:', '    pre = 1', '    def a_fn(x):', '        return x + pre', 'label start:', '    $ pre = 100', '    $ r1 = a_fn(1)', '    $ g = a_fn', '    $ r2 = g(2)', '    e "готово"', '    return'));
   ok(i3.vars.r1 === 101 && i3.vars.r2 === 102, 'функция читает переменные игры по их текущему значению и сама является значением: g = a_fn', i3);
 
+  console.log('— служебные файлы программы');
+  const gn = await ev(() => {
+    const text = ['# Сгенерировано «Картой новеллы». Правки здесь пропадут при следующей сборке.', 'default persistent.endings = set()', 'init -2 python:', '    ENDINGS = [("a", "Финал")]', '    def reach_ending(key):', '        pass', 'init python:', '    cg_gallery = Gallery()', '    cg_gallery.x = 1'].join('\n');
+    const prog = plParseScript([{ path: 'game/endings.rpy', text }, { path: 'game/s.rpy', text: 'label start:\n    $ reach_ending("a")\n    e "конец"\n    return' }]);
+    const g = new PlGame(prog, { maxSteps: 500, endings: { list: [{ key: 'a', title: 'Финал' }], rules: {} }, persist: new Set() });
+    const e1 = g.begin('start');
+    return { type: e1.type, notices: (e1.notices || []).map(n => n.type + ':' + n.key), warns: prog.warns.concat(g.warns), uv: g.userVars().map(x => x[0]) };
+  });
+  ok(gn.notices.join() === 'ending:a', 'одноимённая def из служебного файла не заменяет встроенное открытие концовки: плеер видит «ending:a»', gn);
+  ok(gn.warns.length === 0 && !gn.uv.includes('ENDINGS'), 'служебный файл программы (Gallery и т. п.) не даёт замечаний, а константы ENDINGS не засоряют «Переменные»', gn);
+
   console.log('— откат и повторный запуск');
   const r1 = await ev(() => {
     const prog = plParseScript([{ path: 'game/a.rpy', text: ['default n = 0', 'init python:', '    def bump():', '        global n', '        n += 1', '        return n', 'label start:', '    $ bump()', '    e "один"', '    $ bump()', '    e "два"', '    $ bump()', '    e "три"', '    return'].join('\n') }]);
