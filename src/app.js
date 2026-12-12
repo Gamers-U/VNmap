@@ -118,7 +118,7 @@ function updateStatus() {
   const stale = P.nodes.length && (!UI.lastBackup || Date.now() - UI.lastBackup > 864e5);
   el.replaceChildren(h('div', { class: 'bar' },
     h('button', { class: 'btn stat', 'data-tip': t('sh.tip'), onclick: () => openStatsHub() },
-      h('span', t('status.blocks', st.nodes)), h('span', { class: 'sep-dot' }, '·'), h('span', t('status.files', st.files)), h('span', { class: 'sep-dot' }, '·'), h('span', { class: 'strong' }, Math.round(st.pct * 100) + '%')),
+      h('span', t('status.blocks', st.nodes)), h('span', { class: 'sep-dot', 'aria-hidden': 'true' }, '·'), h('span', t('status.files', st.files)), h('span', { class: 'sep-dot', 'aria-hidden': 'true' }, '·'), h('span', { class: 'strong' }, Math.round(st.pct * 100) + '%')),
     typeof aclChip === 'function' ? aclChip() : null,
     typeof tkChip === 'function' ? tkChip() : null,
     DESK ? [deskStatusChip(), syncChip(), updChip()]

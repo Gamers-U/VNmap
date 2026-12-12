@@ -41,7 +41,7 @@ function palOpenLine(nid, fid, li, lead) {
   NM_TAB = 'script'; openNodeModal(nid, fid);
   setTimeout(() => {
     const ta = $('#code-ta'), ff = findFile(fid); if (!ta || !ff) return;
-    const raw = String(ff.file.script || '').replace(/\r\n?/g, '\n').split('\n'), k = Math.min(li + lead, raw.length - 1);
+    const raw = String(ta.value != null ? ta.value : (ff.file.script || '')).replace(/\r\n?/g, '\n').split('\n'), k = Math.min(li + lead, raw.length - 1);
     let pos = 0; for (let i = 0; i < k; i++) pos += raw[i].length + 1;
     ta.focus(); ta.setSelectionRange(pos, pos + (raw[k] || '').length);
     ta.scrollTop = Math.max(0, k - 3) * (parseFloat(getComputedStyle(ta).lineHeight) || 20);

@@ -340,7 +340,7 @@ const ratio = (a, b) => { const x = lum(hex(a)), y = lum(hex(b)); return (Math.m
     const help = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'helptools.js'), 'utf8');
     ok(help.includes('Читаемость, карта с клавиатуры, тема системы (1.7.79)') && help.includes('Readability, keyboard map, system theme (1.7.79)'), 'в справке есть абзац про 1.7.79 (русский и английский)');
     const notes = fs.readFileSync(path.resolve(__dirname, '..', 'release-notes.md'), 'utf8');
-    ok(/^## Карта новеллы 1\.7\.79/m.test(notes) && notes.includes('оболочка осталась 1.7.41'), 'в заметках к выпуску 1.7.79 сказано, что новый установщик не нужен', notes.slice(0, 80));
+    ok(/^## Карта новеллы 1\.7\.\d+/m.test(notes) && notes.includes('оболочка осталась 1.7.41'), 'в заметках к выпуску сказано, что новый установщик не нужен', notes.slice(0, 80));
     const vj = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'version.json'), 'utf8'));
     ok(vj.update >= 79 && vj.shell === 41, 'version.json: страница 79, оболочка 41', vj);
     ok(errors.length === 0, 'ошибок в консоли нет (выпуск)', errors.slice(0, 3));

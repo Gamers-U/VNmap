@@ -45,6 +45,7 @@ kbd{font:600 11px/1 var(--font);display:inline-block;padding:3px 6px;border-radi
 .stat .strong,.strong{color:var(--text)}
 .stat.warn{color:var(--warn-t)}
 .sep-dot{opacity:.5}
+.sep-dot[aria-hidden]{opacity:1;color:var(--text3)}
 .zlabel{min-width:56px;background:transparent;font-variant-numeric:tabular-nums;font-weight:600}
 
 /* ---------- кнопки ---------- */
@@ -477,7 +478,7 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:26px;background
 .guide-link .gl-t{flex:1}.guide-link svg:first-child{color:var(--accent-t)}
 .fitem.guide-tab{margin-bottom:6px;color:var(--accent-t)}
 
-@media (max-width:760px){.bld-view .tiles{grid-template-columns:1fr 1fr}.rep-item{flex-wrap:wrap}.bld-foot{flex-wrap:wrap}}
+@media (max-width:760px){.bld-view .tiles{grid-template-columns:1fr 1fr}.rep-item{flex-wrap:wrap}.rep-acts{flex:1 1 100%;min-width:0}.bld-foot{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .build-m .m-side>*{flex:none}
 
@@ -1040,6 +1041,7 @@ td.editing{background:var(--accent-soft)}
 .vs-pick{display:flex;align-items:center;gap:10px;margin:14px 0 10px}
 .vs-pick .lab{font-weight:650}
 .vs-pick select{min-width:220px;max-width:100%}
+@media (max-width:520px){.vs-pick{flex-wrap:wrap}.vs-pick select{min-width:0;flex:1 1 100%}}
 .vs-sum{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:14px;background:var(--surface2);border:1px solid var(--border);margin-bottom:8px}
 .vs-sum>div:first-child{display:flex;align-items:center;gap:7px}
 .vs-sum svg{flex:none;color:var(--text3)}
@@ -3276,3 +3278,35 @@ html.has-winbar.wb-auto:not(.wb-peek) .wb-hot{display:block}
 .ai-rl-f{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:6px;align-items:center}
 .ai-rl-s{margin:0}
 @media (max-width:560px){.ai-rl-f{grid-template-columns:1fr}}
+
+/* ===== Принудительные цвета (контрастные темы Windows) =====
+   В этом режиме система сама заменяет цвета заливки и текста, поэтому всё, что отмечено только цветом (выбранная вкладка, сегмент, «фишка»,
+   включённый переключатель), перестаёт отличаться от остального. Выбранное здесь обводится рамкой системного цвета выделения, а у переключателя
+   рисуются рамка и бегунок системными цветами. Обычный вид (без этого режима) не меняется. */
+@media (forced-colors:active){
+  :is(button,[role=tab],[role=option],[role=radio],.chip,.fitem,.vr-qi,.preset-opt,.la-row,.me-row,.hs-row,.bb-row,.brl-row,.chr-row,.pal-chip,.sw).on:not(.switch),
+  [aria-pressed=true]:not(.switch),[aria-selected=true]{outline:3px solid Highlight;outline-offset:-3px}
+  .switch{border:1px solid ButtonText;box-sizing:border-box}
+  .switch .knob{background:ButtonText;forced-color-adjust:none}
+  .switch.on{background:Highlight}
+  .switch.on .knob{background:HighlightText}
+}
+
+/* Узкий экран (телефон, 320–520 px): кнопка с длинной подписью в окне переносит её на вторую строку, а не уходит за край экрана
+   («Подключить (Настройки → Подключения → ИИ)», «Проверь проект и скажи, что исправить в первую очередь», «Классический токен: проще, но шире права»).
+   Короткие подписи остаются в одну строку, кнопки-значки не меняются. */
+@media (max-width:520px){
+  .modal .btn:not(.icon):not(.tbn){max-width:100%;white-space:normal;height:auto;min-height:32px;padding-top:5px;padding-bottom:5px;line-height:1.3;text-align:left}
+  .modal .btn.sm:not(.icon){min-height:26px;padding-top:3px;padding-bottom:3px}
+}
+
+/* Остатки по контрасту (1.7.79 → 1.7.80): серый приглушённый текст на самых светлых подложках тёмной темы и на выбранной подложке читается как вторичный */
+.upl-row .upl-s,.upl-n .muted{color:var(--text2)}
+.on>.vc-n,.on .vc-n,.vr-qi.on .vr-qn{color:var(--text2)}
+/* система просит повышенную контрастность (macOS «Увеличить контрастность», Windows «Контрастные темы» / Chrome prefers-contrast): границы полей, кнопок и окон видны (не слабее 3:1 к фону), полупрозрачные панели становятся сплошными */
+@media (prefers-contrast:more){
+  :root[data-theme="light"]{--border:rgba(0,0,0,.52);--border-strong:rgba(0,0,0,.72);--glass:var(--surface);--glass-strong:var(--surface)}
+  :root[data-theme="dark"]{--border:rgba(255,255,255,.52);--border-strong:rgba(255,255,255,.72);--glass:var(--surface);--glass-strong:var(--surface)}
+  .inp,.ta,select.inp{border-color:var(--border-strong)}                                  /* поля были без рамки (прозрачная): теперь видна граница */
+  .btn:not(.primary):not(.danger):not(.icon){box-shadow:inset 0 0 0 1px var(--border-strong)}
+}

@@ -306,13 +306,16 @@ function cmCreate(opts) {
     o = o || {}; const str = String(text == null ? '' : text); E.silent++;
     try {
       view.dispatch({ effects: comp.hist.reconfigure([]) }); view.dispatch({ effects: comp.hist.reconfigure(CMD.history()) });          // свежая история отмены, как у нового текста в поле
-      const sel = o.keepSel ? { anchor: Math.min(o.keepSel[0], str.length), head: Math.min(o.keepSel[1], str.length) } : { anchor: 0 };
+      const sel = o.keepSel ? { anchor: Math.max(0, Math.min(+o.keepSel[0] || 0, str.length)), head: Math.max(0, Math.min(+o.keepSel[1] || 0, str.length)) } : { anchor: 0 };
       view.dispatch({ changes: { from: 0, to: doc().length, insert: str }, selection: sel, effects: rehl.of(null) });
     } finally { E.silent--; }
   };
-  E.replace = (from, to, str, selFrom, selTo) => {
-    const a = selFrom != null ? selFrom : from + str.length, b = selTo != null ? selTo : a;
-    view.dispatch({ changes: { from, to, insert: str }, selection: { anchor: a, head: b }, userEvent: 'input', scrollIntoView: true }); view.focus();
+  E.replace = (from, to, str, selFrom, selTo) => {                             // и границы замены, и курсор после неё подтягиваются к тексту: устаревшее место не должно ронять редактор
+    const n = doc().length, f = Math.max(0, Math.min(n, +from || 0)), e = Math.max(f, Math.min(n, to == null ? f : (+to || 0)));
+    str = String(str == null ? '' : str);
+    const m = n - (e - f) + str.length, cl = v => Math.max(0, Math.min(m, +v || 0));
+    const a = cl(selFrom != null ? selFrom : f + str.length), b = cl(selTo != null ? selTo : a);
+    view.dispatch({ changes: { from: f, to: e, insert: str }, selection: { anchor: a, head: b }, userEvent: 'input', scrollIntoView: true }); view.focus();
   };
   E.setLang = name => { if (name === E.lang) return; E.lang = name; view.dispatch({ effects: rehl.of(null) }); };
   E.focus = () => { view.focus(); };
@@ -321,7 +324,10 @@ function cmCreate(opts) {
     const ln = Math.max(1, Math.min(doc().lines, line | 0 || 1)), l = doc().line(ln), pos = l.from + Math.max(0, Math.min(l.length, (col | 0) - 1 || 0));
     view.dispatch({ selection: { anchor: pos }, effects: V.EditorView.scrollIntoView(pos, { y: 'center' }) }); view.focus();
   };
-  E.select = (from, to) => { view.focus(); view.dispatch({ selection: { anchor: Math.max(0, from), head: Math.min(doc().length, to) }, effects: V.EditorView.scrollIntoView(from, { y: 'center' }) }); };
+  E.select = (from, to) => {                                                   // позиции вне текста (текст успел измениться) подтягиваются к его краям, а не ломают редактор
+    const n = doc().length, cl = v => Math.max(0, Math.min(n, +v || 0)), a = cl(from), b = cl(to == null ? from : to);
+    view.focus(); view.dispatch({ selection: { anchor: a, head: Math.max(a, b) }, effects: V.EditorView.scrollIntoView(a, { y: 'center' }) });
+  };
   E.gotoPrompt = gotoPrompt;
   E.state = () => { const m = view.state.selection.main; return { top: view.scrollDOM.scrollTop, left: view.scrollDOM.scrollLeft, s: m.from, e: m.to }; };
   E.restore = st => {
