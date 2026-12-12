@@ -263,13 +263,23 @@ const lsQuotaErr = () => !!(LS_ERR && (LS_ERR.name === 'QuotaExceededError' || L
 let LAYER = null;
 const layer = () => LAYER || (LAYER = $('#layer'));
 
-function toast(msg, ms = 2600) {
-  layer().querySelectorAll('.toast').forEach(x => x.remove());
-  const el = h('div', { class: 'toast' }, msg);
+/** Показывает собранное сообщение: одно на экране, озвучивается читалкой (status; urgent — alert), не пропадает, пока на нём мышь или курсор клавиатуры (в нём бывают кнопки). */
+function toastShow(el, ms, urgent) {
+  layer().querySelectorAll('.toast').forEach(x => { x.__gone = true; x.remove(); });
+  el.setAttribute('role', urgent ? 'alert' : 'status');
   layer().append(el);
   requestAnimationFrame(() => el.classList.add('in'));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); }, ms);
+  let left = ms, t0 = 0, timer = 0;
+  const hide = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); };
+  const arm = () => { clearTimeout(timer); t0 = Date.now(); timer = setTimeout(hide, Math.max(left, 0)); };
+  const hold = () => { if (el.__gone) return; if (timer) { clearTimeout(timer); timer = 0; left -= Date.now() - t0; } };
+  const release = () => { if (el.__gone || timer || el.matches(':hover') || el.contains(document.activeElement)) return; left = Math.max(left, 1500); arm(); };
+  el.addEventListener('mouseenter', hold); el.addEventListener('focusin', hold);
+  el.addEventListener('mouseleave', release); el.addEventListener('focusout', () => setTimeout(release, 0));
+  arm();
 }
+/** Обычное сообщение; долгое (4 с и больше: ошибки, сбои) читалка с экрана произносит сразу. */
+function toast(msg, ms = 2600) { toastShow(h('div', { class: 'toast' }, msg), ms, ms >= 4000); }
 
 /* ---- буфер обмена и сохранение файлов ---- */
 async function copyText(text) {
@@ -331,12 +341,17 @@ function openSub(row, items) {
   row.classList.add('open'); SUBPOP = { el, row };
 }
 function closePopover() {
+  const a = document.activeElement, inside = !!(POP && a && (POP.el.contains(a) || (SUBPOP && SUBPOP.el.contains(a))));
   closeSub();
   if (!POP) return;
   const p = POP; POP = null;
   p.el.remove();
   document.removeEventListener('pointerdown', p.onDoc, true);
   document.removeEventListener('keydown', p.onKey, true);
+  if (inside) {                                                   // курсор клавиатуры был в меню: возвращаем туда, откуда его открыли (1.7.78)
+    const back = p.anchor && p.anchor.isConnected ? p.anchor : (p.prev && p.prev.isConnected && p.prev !== document.body ? p.prev : null);
+    if (back && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch (e) { /* не вышло: не страшно */ } }
+  }
   if (p.onClose) p.onClose();
 }
 function placeEl(el, anchor, at, side) {
@@ -364,32 +379,86 @@ function popover(anchor, content, opts = {}) {
   layer().append(el);
   placeEl(el, anchor, opts.at, opts.side);
   const onDoc = ev => { if (el.contains(ev.target)) return; if (SUBPOP && SUBPOP.el.contains(ev.target)) return; if (anchor && anchor.contains(ev.target)) return; closePopover(); };
-  const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); closePopover(); } };
+  const onKey = ev => {
+    if (ev.key === 'Escape') {
+      ev.stopPropagation();
+      if (SUBPOP && SUBPOP.el.contains(document.activeElement)) { const r = SUBPOP.row; closeSub(); r.focus({ preventScroll: true }); return; }      // из подменю — на уровень выше
+      closePopover(); return;
+    }
+    if (el.querySelector('.menu')) menuKey(ev, el);
+  };
+  const prev = document.activeElement;
   document.addEventListener('pointerdown', onDoc, true);
   document.addEventListener('keydown', onKey, true);
-  POP = { el, anchor, onDoc, onKey, onClose: opts.onClose };
+  POP = { el, anchor, onDoc, onKey, onClose: opts.onClose, prev };
+  const mb = el.querySelector('.menu');
+  if (mb) {                                                       // меню: курсор в нём (с клавиатуры сразу на первом пункте, мышью — на самом меню)
+    mb.tabIndex = -1;
+    let kb = false; try { kb = !!(anchor && anchor.matches && anchor.matches(':focus-visible')); } catch (e) { kb = false; }
+    if (!(kb && menuFocusAt(mb, 0))) { try { mb.focus({ preventScroll: true }); } catch (e) { /* без фокуса */ } }
+  }
   return { el, close: closePopover, reposition: () => placeEl(el, anchor, opts.at, opts.side) };
 }
 /* items: {label, icon, onClick, danger, sep, swatches:{value,onPick,none}, header, sub: [пункты] | () => [пункты]} */
 function menuAt(anchor, items) { return popover(anchor, menuBox(items), { cls: 'menu-pop' }); }
 function showMenu(x, y, items) { return popover(null, menuBox(items), { at: { x, y }, cls: 'menu-pop' }); }
 function menuBox(items, inSub) {
-  const box = h('div', { class: 'menu' });
+  const box = h('div', { class: 'menu', role: 'menu' });
   for (const it of items) {
     if (!it) continue;
-    if (it.sep) { box.append(h('div', { class: 'msep' })); continue; }
+    if (it.sep) { box.append(h('div', { class: 'msep', role: 'separator' })); continue; }
     if (it.header) { box.append(h('div', { class: 'mhead' }, it.header)); continue; }
     if (it.swatches) { box.append(swatchRow(it.swatches.value, c => { closePopover(); it.swatches.onPick(c); }, it.swatches.none)); continue; }
     if (it.sub && !inSub) {
-      const row = h('div', { class: 'mi has-sub' + (it.disabled ? ' off' : ''), onclick: () => { if (!it.disabled) openSub(row, it.sub); }, onmouseenter: () => { if (!it.disabled) openSub(row, it.sub); } },
+      const row = h('div', { class: 'mi has-sub' + (it.disabled ? ' off' : ''), role: 'menuitem', tabindex: '-1', 'aria-haspopup': 'menu', 'aria-disabled': it.disabled ? 'true' : null, onclick: () => { if (!it.disabled) openSub(row, it.sub); }, onmouseenter: () => { if (!it.disabled) openSub(row, it.sub); } },
         it.icon ? icon(it.icon, 16) : h('span', { class: 'mi-sp' }), h('span', { class: 'mi-l' }, it.label), menuPin(it), icon('chevR', 14));
       box.append(row); continue;
     }
-    box.append(h('div', { class: 'mi' + (it.danger ? ' danger' : '') + (it.disabled ? ' off' : ''), onclick: () => { if (it.disabled) return; closePopover(); if (it.use !== false && it.icon && it.onClick && typeof it.label === 'string' && it.label.length <= 60) useTick('menu:' + it.label, it.label, 'menu'); it.onClick && it.onClick(); },
+    box.append(h('div', { class: 'mi' + (it.danger ? ' danger' : '') + (it.disabled ? ' off' : ''), role: 'menuitem', tabindex: '-1', 'aria-disabled': it.disabled ? 'true' : null, onclick: () => { if (it.disabled) return; closePopover(); if (it.use !== false && it.icon && it.onClick && typeof it.label === 'string' && it.label.length <= 60) useTick('menu:' + it.label, it.label, 'menu'); it.onClick && it.onClick(); },
       onmouseenter: inSub ? null : () => { if (SUBPOP) { clearTimeout(SUBT); SUBT = setTimeout(closeSub, 220); } } },
       it.icon ? icon(it.icon, 16) : h('span', { class: 'mi-sp' }), h('span', { class: 'mi-l' }, it.label), it.kbd ? h('span', { class: 'mi-k' }, it.kbd) : null, menuPin(it)));
   }
   return box;
+}
+/* ---- клавиатура в меню (1.7.78) ---- */
+const menuItemsOf = box => (box ? [...box.children].filter(x => x.classList.contains('mi') && !x.classList.contains('off')) : []);
+function menuFocusAt(box, i) {
+  const items = menuItemsOf(box); if (!items.length) return false;
+  const x = items[((i % items.length) + items.length) % items.length];
+  x.focus({ preventScroll: true }); x.scrollIntoView && x.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+/** Стрелки, Home/End, Enter/Пробел, → и ← для подменю, первая буква. Возвращает true, если клавиша обработана. */
+function menuKey(ev, popEl) {
+  const a = document.activeElement, inSub = !!(SUBPOP && SUBPOP.el.contains(a));
+  const box = inSub ? SUBPOP.el.querySelector('.menu') : popEl.querySelector('.menu');
+  if (!box || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+  const items = menuItemsOf(box), cur = items.indexOf(a), k = ev.key;
+  const eat = () => { ev.preventDefault(); ev.stopPropagation(); return true; };
+  if (k === 'Tab') { closePopover(); return false; }              // Tab уводит курсор дальше, меню закрывается
+  if (k === 'ArrowDown') { eat(); menuFocusAt(box, cur < 0 ? 0 : cur + 1); return true; }
+  if (k === 'ArrowUp') { eat(); menuFocusAt(box, cur < 0 ? -1 : cur - 1); return true; }
+  if (k === 'Home') { eat(); menuFocusAt(box, 0); return true; }
+  if (k === 'End') { eat(); menuFocusAt(box, -1); return true; }
+  if (k === 'ArrowRight') {
+    eat();
+    if (a && a.classList && a.classList.contains('has-sub') && !a.classList.contains('off')) { a.click(); if (SUBPOP) menuFocusAt(SUBPOP.el.querySelector('.menu'), 0); }
+    return true;
+  }
+  if (k === 'ArrowLeft') { eat(); if (inSub) { const r = SUBPOP.row; closeSub(); r.focus({ preventScroll: true }); } return true; }
+  if (k === 'Enter' || k === ' ') {
+    if (a && a.classList && a.classList.contains('mi') && !a.classList.contains('off')) {
+      eat(); a.click();
+      if (a.classList.contains('has-sub') && SUBPOP) menuFocusAt(SUBPOP.el.querySelector('.menu'), 0);
+      return true;
+    }
+    return false;
+  }
+  if (k.length === 1 && /\S/.test(k)) {                          // первая буква: следующий пункт, который с неё начинается
+    const L = k.toLowerCase(), n = items.length;
+    for (let d = 1; d <= n; d++) { const x = items[((cur < 0 ? -1 : cur) + d) % n]; const lab = (x.querySelector('.mi-l') || x).textContent.trim().toLowerCase(); if (lab.startsWith(L)) { eat(); x.focus({ preventScroll: true }); return true; } }
+  }
+  return false;
 }
 /** Кнопка-кнопка «закрепить на панели» в конце пункта меню (если у пункта есть `pin`: { on, tip, toggle }). Видна при наведении, у закреплённого горит всегда. */
 function menuPin(it) {
@@ -414,7 +483,7 @@ function openModal({ cls = '', build, onClose, dismiss = true }) {
   back.append(card);
   const m = { el: back, card, opened: performance.now(), onClose, closed: false, tag: null };
   const opener = document.activeElement;                           // откуда открыли: при закрытии курсор клавиатуры возвращается туда
-  card.setAttribute('role', 'dialog'); card.tabIndex = -1;
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.tabIndex = -1;
   m.close = () => {
     if (m.closed) return; m.closed = true;
     const i = MODALS.indexOf(m); if (i >= 0) MODALS.splice(i, 1);
@@ -434,6 +503,35 @@ function openModal({ cls = '', build, onClose, dismiss = true }) {
   setTimeout(() => { if (!m.closed && !card.contains(document.activeElement)) card.focus({ preventScroll: true }); }, 60);      // курсор не остаётся на кнопке под окном (Enter не откроет окно второй раз)
   return m;
 }
+/* ---- Tab внутри окна (1.7.78): пока окно открыто, курсор клавиатуры ходит по кругу внутри него, а не уходит на карту под ним ---- */
+const MODAL_FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"], summary';
+function modalTabbable(el) {
+  if (el.disabled || el.hidden || el.getAttribute('tabindex') === '-1') return false;
+  if (el.tagName === 'INPUT' && el.type === 'hidden') return false;
+  if (!el.getClientRects().length) return false;                  // display:none и всё, что внутри
+  const dt = el.parentElement && el.parentElement.closest('details:not([open])');
+  if (dt && !(el.tagName === 'SUMMARY' && el.parentElement === dt)) return false;      // внутри свёрнутого блока: не фокусируется, хотя и «видно» движку
+  return getComputedStyle(el).visibility !== 'hidden';
+}
+/** Первый и последний пункт обхода в окне: проверяются только крайние, чтобы на окне с тысячами полей Tab не тормозил. */
+function modalEnds(card) {
+  const all = [...card.querySelectorAll(MODAL_FOCUSABLE)];
+  let first = null, last = null;
+  for (let i = 0; i < all.length; i++) if (modalTabbable(all[i])) { first = all[i]; break; }
+  for (let i = all.length - 1; i >= 0; i--) if (modalTabbable(all[i])) { last = all[i]; break; }
+  return { first, last };
+}
+function modalTab(ev) {
+  if (ev.key !== 'Tab' || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey || !MODALS.length || POP) return;
+  const m = MODALS[MODALS.length - 1]; if (!m || m.closed) return;
+  const card = m.card, a = document.activeElement, { first, last } = modalEnds(card);
+  if (!first) { ev.preventDefault(); card.focus({ preventScroll: true }); return; }
+  if (!a || !card.contains(a)) { ev.preventDefault(); (ev.shiftKey ? last : first).focus(); return; }                    // курсор оказался вне окна: возвращаем
+  if (ev.shiftKey && (a === first || a === card)) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && a === last) { ev.preventDefault(); first.focus(); }
+}
+document.addEventListener('keydown', modalTab);                    // не в фазе перехвата: редакторы, которым нужен Tab (отступ), успевают забрать его первыми
+
 /* Переносит курсор в поле через ms мс, но не отбирает его, если человек уже встал в другое поле этого же окна. */
 function focusSoon(el, ms = 30) {
   setTimeout(() => {

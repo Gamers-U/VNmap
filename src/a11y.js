@@ -4,6 +4,7 @@
    остаётся «кнопкой» без названия. Здесь одно место, где это исправляется для всей программы сразу:
    • у кнопки без текста название берётся из её подсказки;
    • у переключателя и поля без подписи — из текста строки, в которой они стоят;
+   • у кнопок выбора (сегменты «Таблица / Выжимка», фишки-фильтры, вкладки справки) и у переключателей слоёв на панели есть состояние «нажата» (1.7.78): оно идёт за классом «on»;
    • то, что появляется на экране позже (окна, панель), подхватывается само, пачкой раз в десятую долю секунды.
    Названия не придумываются: если подходящего текста рядом нет, элемент остаётся как был. */
 
@@ -31,10 +32,25 @@ function a11yHasName(el) {
   if (el.id && el.ownerDocument.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id) + '"]')) return true;
   return false;
 }
+/** Группы кнопок выбора: в них одна «включена» (класс on), остальные нет. */
+const A11Y_CHOICE = '.seg, .pal-chips, .help-nav, .la-tabs, .vc-strip, .vf-strip, .pd-chips';
+/** Состояние «нажата» у кнопки выбора или у переключателя слоя на панели; у тех, у кого своё состояние (вкладки, переключатели), не трогаем. */
+function a11yState(el) {
+  if (el.tagName !== 'BUTTON') return;
+  const own = el.hasAttribute('aria-pressed') && el.getAttribute('data-ap') !== '1';
+  const role = el.getAttribute('role');
+  if (own || el.hasAttribute('aria-selected') || el.hasAttribute('aria-checked') || el.hasAttribute('aria-expanded') || (role && role !== 'button') || el.classList.contains('switch')) return;
+  const p = el.parentElement;
+  const choice = !!p && p.matches(A11Y_CHOICE) && !!p.querySelector(':scope > .on');
+  if (!choice && !(el.getAttribute('data-ap') === '1' || (el.classList.contains('tbn') && el.classList.contains('on')))) return;
+  el.setAttribute('data-ap', '1');
+  el.setAttribute('aria-pressed', el.classList.contains('on') ? 'true' : 'false');
+}
 function a11yFixOne(el) {
   if (!el.isConnected) return;
   const tag = el.tagName;
   const tip = el.getAttribute('data-tip');
+  if (tag === 'BUTTON') a11yState(el);
   if (tag === 'BUTTON' || el.getAttribute('role') === 'button') {
     if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return;
     const hasText = (el.textContent || '').trim().length > 0;
@@ -73,15 +89,25 @@ function a11yStart() {
   A11Y.started = true;
   const mo = new MutationObserver(muts => {
     for (const m of muts) {
-      if (m.type === 'attributes') {                                                         // подсказка изменилась: название за ней
+      if (m.type === 'attributes') {
         const el = m.target;
-        if (el.nodeType === 1 && el.getAttribute('data-a11y') === '1') { const tip = el.getAttribute('data-tip'); if (tip) el.setAttribute('aria-label', tip); else { el.removeAttribute('aria-label'); el.removeAttribute('data-a11y'); } }
+        if (el.nodeType !== 1 || el.tagName !== 'BUTTON') continue;
+        if (m.attributeName === 'class') {                                                   // «on» включили или выключили: состояние «нажата» за ним
+          const was = /(^|\s)on(\s|$)/.test(m.oldValue || ''), now = el.classList.contains('on');
+          if (was !== now) {
+            const p = el.parentElement;
+            if (el.getAttribute('data-ap') === '1' || el.classList.contains('tbn')) a11yState(el);
+            if (p && p.matches(A11Y_CHOICE)) for (const b of p.children) a11yState(b);
+          }
+          continue;
+        }
+        if (el.getAttribute('data-a11y') === '1') { const tip = el.getAttribute('data-tip'); if (tip) el.setAttribute('aria-label', tip); else { el.removeAttribute('aria-label'); el.removeAttribute('data-a11y'); } }       // подсказка изменилась: название за ней
         continue;
       }
       for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches(A11Y_CAND) || n.querySelector(A11Y_CAND))) a11yQueue(n);
     }
   });
-  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tip'] });
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tip', 'class'], attributeOldValue: true });
   a11yQueue(document.body);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', a11yStart); else a11yStart();

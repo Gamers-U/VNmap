@@ -131,8 +131,9 @@ kbd{font:600 11px/1 var(--font);display:inline-block;padding:3px 6px;border-radi
 .pick-pop{width:300px}.settings-pop{width:310px;padding:14px}
 .menu{display:flex;flex-direction:column}
 .mi{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:500}
-.mi:hover{background:var(--accent);color:var(--accent-text)}
-.mi.danger{color:var(--danger)}.mi.danger:hover{background:var(--danger);color:#fff}
+.mi:hover,.mi:focus-visible{background:var(--accent);color:var(--accent-text)}
+.mi:focus,.menu:focus{outline:none}
+.mi.danger{color:var(--danger)}.mi.danger:hover,.mi.danger:focus-visible{background:var(--danger);color:#fff}
 .mi.off{opacity:.4;pointer-events:none}
 .mi-sp{width:16px}.mi-l{flex:1}.mi-k{opacity:.6;font-size:11px}
 .mi.has-sub.open{background:var(--hover)}.mi.has-sub .ic:last-child{opacity:.6}.pop.sub-pop{z-index:201}
@@ -1152,7 +1153,7 @@ td.editing{background:var(--accent-soft)}
 .rs-tag.warn{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--text)}
 .rs-tag.bad{background:color-mix(in srgb,var(--danger) 22%,transparent);color:var(--text)}
 .rs-ac{display:flex;justify-content:flex-end}
-@media(max-width:760px){.rs-r{grid-template-columns:22px 1fr}.rs-tag,.rs-ac{grid-column:2;justify-self:start}}
+@media(max-width:860px){.rs-r{grid-template-columns:22px minmax(0,1fr)}.rs-tag,.rs-ac{grid-column:2;justify-self:start}}
 
 /* ---- карта в PDF ---- */
 .mp-m{width:min(920px,96vw)}
@@ -1944,9 +1945,9 @@ body.game-mode{background:var(--bg)}
 /* кнопка «закрепить» в пункте меню: видна при наведении, у закреплённого горит всегда */
 .menu .mi .mi-pin{margin-left:auto;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;flex:none;color:var(--text3);opacity:0;transition:opacity .1s;border:0;background:transparent;padding:0;cursor:pointer}
 .menu .mi .mi-k+.mi-pin,.menu .mi .mi-l+.mi-pin{margin-left:8px}
-.menu .mi:hover .mi-pin,.menu .mi .mi-pin:focus-visible,.menu .mi .mi-pin.on{opacity:1}
+.menu .mi:hover .mi-pin,.menu .mi:focus-visible .mi-pin,.menu .mi .mi-pin:focus-visible,.menu .mi .mi-pin.on{opacity:1}
 .menu .mi .mi-pin.on{color:var(--accent)}
-.menu .mi:hover .mi-pin{color:var(--accent-text);opacity:.8}                 /* на подсвеченной строке значок белый */
+.menu .mi:hover .mi-pin,.menu .mi:focus-visible .mi-pin{color:var(--accent-text);opacity:.8}                 /* на подсвеченной строке значок белый */
 .menu .mi:hover .mi-pin.on{opacity:1}
 .menu .mi:hover .mi-pin:hover{background:rgba(255,255,255,.22);opacity:1}
 @media (pointer:coarse){.menu .mi .mi-pin{opacity:.7}}
@@ -1983,7 +1984,7 @@ body.game-mode{background:var(--bg)}
 /* ---- редактор текста на телефоне и в узком окне: шторки вместо боковых панелей, сворачиваемая верхняя панель ---- */
 .te-nbtns,.te-mini,.te-scrim{display:none}
 @media (max-width:980px){
-  .te-body{position:relative}
+  .te-body{position:relative;overflow:hidden}
   .te-m .te-body>.te-left,.te-m .te-body>.te-right{grid-column:1 / -1;grid-row:1;display:flex!important;position:absolute;top:0;bottom:0;z-index:30;width:min(88%,380px);visibility:hidden;transition:transform .22s ease,visibility 0s .22s;box-shadow:var(--shadow);background:var(--surface);border:0}
   .te-m .te-body>.te-left{left:0;right:auto;transform:translateX(-104%);border-right:1px solid var(--border)}
   .te-m .te-body>.te-right{right:0;left:auto;transform:translateX(104%);border-left:1px solid var(--border)}
@@ -2522,6 +2523,7 @@ html.sat-win .modal.win-free{position:relative}
 .ide-sf{padding:0 8px 8px}
 .ide-sf .inp{height:28px;font-size:12.5px}
 .ide-tree{flex:1;min-height:0;overflow:auto;padding:2px 0 12px;user-select:none;outline:none}
+.ide-tree:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
 .ide-row{display:flex;align-items:center;gap:6px;height:24px;padding-right:10px;cursor:pointer;font-size:13px;white-space:nowrap;color:var(--text)}
 .ide-row:hover{background:var(--hover)}
 .ide-row.sel{background:var(--hover)}

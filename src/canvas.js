@@ -519,10 +519,8 @@ function deleteSelection() {
   deleteNodes(ids); UI.sel.clear(); commit(true); renderAll(); toastUndo(t('toast.deleted.nodes', ids.length));
 }
 function toastUndo(msg) {
-  layer().querySelectorAll('.toast').forEach(x => x.remove());
   const el = h('div', { class: 'toast act' }, h('span', msg), h('button', { class: 'tlink', onclick: () => { undo(); el.remove(); } }, t('c.undo')));
-  layer().append(el); requestAnimationFrame(() => el.classList.add('in'));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); }, 5200);
+  toastShow(el, 5200, false);
 }
 function duplicateSelection() {
   if (!aclGuard('map')) return;

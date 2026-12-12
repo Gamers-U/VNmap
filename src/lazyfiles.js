@@ -194,10 +194,8 @@ function mfRefreshUI() { try { if (typeof REG !== 'undefined' && REG && REG.m &&
 
 /* ---------- сообщение после получения проекта ---------- */
 function toastAct(msg, label, fn, ms = 8000) {
-  layer().querySelectorAll('.toast').forEach(x => x.remove());
   const el = h('div', { class: 'toast act' }, h('span', msg), h('button', { class: 'tlink', onclick: () => { el.remove(); fn(); } }, label));
-  layer().append(el); requestAnimationFrame(() => el.classList.add('in'));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); }, ms);
+  toastShow(el, ms, false);
 }
 let mfTimer = null;
 /** Вызывается, когда проект заменён (открыт, получен с Диска или GitHub). Об одном и том же наборе недостающих файлов говорит один раз. */

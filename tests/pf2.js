@@ -388,7 +388,7 @@ const { launch, ok, done } = require('./lib');
         ru: html.includes('Телефон, клавиатура и читалки с экрана (1.7.77)'), en: html.includes('Phone, keyboard and screen readers (1.7.77)'),
         ruIde: html.includes('убирается после выбора файла (1.7.77)'), enIde: html.includes('hides after a file is picked (1.7.77)') };
     });
-    ok(info.ver === '1.7.77', 'версия страницы 1.7.77', info);
+    ok(/^1\.7\.(\d+)$/.test(info.ver) && +info.ver.split('.')[2] >= 77, 'версия страницы не старше 1.7.77', info);
     ok(info.entry && info.n === 5 && info.pair && info.enNoCyr, 'в журнале изменений ровно пять пар русский/английский текст', info);
     ok(info.ru && info.en && info.ruIde && info.enIde, 'справка: абзацы про телефон, клавиатуру и читалки (RU/EN) и строка про редактор кода', info);
     await close();
