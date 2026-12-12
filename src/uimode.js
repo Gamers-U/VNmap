@@ -228,8 +228,8 @@ function uiMoreMenu(anchor) {
     ...uiLeftovers().map(it => toolEntry(it, anchor)),
     { label: t('exp.map'), icon: 'rows', onClick: exportMap },
     { label: t('tour.btn'), icon: 'sparkles', onClick: () => setTimeout(() => openTour(), 0) },
-    { label: t('tb.echo'), icon: S.echo ? 'check' : null, onClick: () => { S.echo = !S.echo; saveSettings(); renderEchoes(); } },
-    { label: t('tb.jumps'), icon: S.jumps ? 'check' : null, onClick: () => { S.jumps = !S.jumps; saveSettings(); renderJumps(); } },
+    { label: echoMenuLabel(), icon: S.echo ? 'check' : null, onClick: () => { S.echo = !S.echo; saveSettings(); renderEchoes(); } },
+    { label: jumpMenuLabel(), icon: S.jumps ? 'check' : null, onClick: () => { S.jumps = !S.jumps; saveSettings(); renderJumps(); } },
   ]);
   const pop = popover(anchor, menuBox(items), { cls: 'menu-pop more-pop' });
   return pop;

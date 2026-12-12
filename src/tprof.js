@@ -121,7 +121,7 @@ let TP_INFO = null;
 function tpInfo() {
   if (TP_INFO && TP_INFO.ver === DATA_VER) return TP_INFO;
   let R = null;
-  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }); } catch (e) { R = null; }
+  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }); } catch (e) { R = null; }
   TP_INFO = { ver: DATA_VER, R, blocks: (R && R.blockLabels) || [], endings: (R && R.endingsData && R.endingsData.list) || [], ach: (R && R.achData && R.achData.list) || [] };
   return TP_INFO;
 }

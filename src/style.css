@@ -562,6 +562,7 @@ html.desktop{--font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"He
 
 /* ---- выборы с последствиями: «эхо», флаги, запоминание ---- */
 .tbn.on{background:var(--accent-soft);color:var(--text)}
+.tbn.capped{box-shadow:inset 0 0 0 1.5px var(--warn)}                          /* стрелок на карте слишком много, показаны только выбранных блоков */
 #echoes .echo{pointer-events:none;transition:opacity .15s}
 #echoes .echo .ec-line{stroke-width:calc(var(--sw,2px) * .75);stroke-dasharray:2 7;stroke-linecap:round;opacity:.85}
 #echoes .echo .ec-head{opacity:.85;stroke-width:1}
@@ -954,6 +955,7 @@ td.editing{background:var(--accent-soft)}
 .sc-r .sc-dot{margin-left:5px}
 .sc-t{flex:1;min-width:0;line-height:1.45;word-break:break-word}
 .sc-act{display:flex;gap:4px;flex:none;opacity:.55}
+.sc-more{margin:6px 0 4px 20px}
 .sc-r:hover .sc-act{opacity:1}
 .sc-foot{padding:10px 20px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
 .sc-hid{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;border:0;background:none;color:var(--text2);font:inherit;font-size:13px;cursor:pointer;padding:2px 0}

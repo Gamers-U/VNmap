@@ -107,7 +107,7 @@ async function plCompile(st) {
   let R;
   try {
     const blobs = await availableBlobs();
-    R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }, blobs);
+    R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }, blobs);
   } catch (e) { return plFatal(st, t('pl.err', e && e.message || e)); }
   if (st.dead) return;
   if (!R.files.length || !R.start) return plFatal(st, t('pl.empty'));

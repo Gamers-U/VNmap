@@ -117,12 +117,16 @@ const lofKey = (pre, from, to) => pre + ':' + from + '>' + to;
 const lofOf = key => { const v = P.lofs && P.lofs[key]; return Array.isArray(v) ? v : [0, 0]; };
 
 let gJumps = null;
+let JUMP_ST = null;
+const jumpMenuLabel = () => JUMP_ST && JUMP_ST.capped ? t('jump.cap.s', JUMP_ST.list.length, JUMP_ST.total) : t('tb.jumps');
+function jumpTip(V) { JUMP_ST = V; capNotice('jumps', V); const b = typeof BTN !== 'undefined' && BTN && BTN.jumps; if (b) { b.setAttribute('data-tip', V && V.capped ? t('jump.cap', V.list.length, V.total) : t('tb.jumps')); b.classList.toggle('capped', !!(V && V.capped)); } }
 function renderJumps() {
   if (!gJumps) return;
   gJumps.replaceChildren();
-  if (!S.jumps || !P.nodes.length) return;
-  const pl = pal(), sel = UI.sel;
-  for (const L of jumpAnalysis().links) {
+  if (!S.jumps || !P.nodes.length) { jumpTip(null); return; }
+  const pl = pal(), sel = UI.sel, V = linkCapView(jumpAnalysis().links);
+  jumpTip(V);
+  for (const L of V.list) {
     const a = nodeById(L.from), b = nodeById(L.to); if (!a || !b) continue;
     const G = echoGeom(a, b, -1.35);
     const kind = L.items.some(x => x.branch === 'else') && !L.items.some(x => x.branch === 'if') ? 'else' : L.items.some(x => x.branch === 'if') ? 'if' : 'plain';
@@ -130,6 +134,7 @@ function renderJumps() {
     const rel = !sel.size || sel.has(L.from) || sel.has(L.to);
     const key = lofKey('j', L.from, L.to), lo = lofOf(key);
     const g = s('g', { class: 'jlink ' + kind + (rel ? '' : ' dim'), 'data-jump': L.from + '>' + L.to });
+    g._ends = [L.from, L.to];
     g.append(s('title', {}, L.items.map(it => (it.file.title || t('file.untitled')) + ': ' + (it.conds.length ? it.conds.join(' / ') + ' → ' : '') + it.text).join('\n')));
     g.append(s('path', { class: 'jl-line', d: G.d, fill: 'none', stroke: col }));
     g.append(s('path', { class: 'jl-head', d: G.head, fill: col, stroke: col }));
@@ -142,6 +147,14 @@ function renderJumps() {
     lg.append(pill); g.append(lg);
     gJumps.append(g);
   }
+}
+/** Выбор блока меняет у стрелок «переходов в тексте» только приглушение: без пересборки. */
+function refreshJumpSel() {
+  if (!gJumps) return;
+  const V = S.jumps && P.nodes.length ? linkCapView(jumpAnalysis().links) : null;
+  if (!V || V.capped || gJumps.childElementCount !== V.list.length) { renderJumps(); return; }
+  const sel = UI.sel;
+  for (const g of gJumps.children) { const f = g._ends; if (!f) { renderJumps(); return; } g.classList.toggle('dim', !(!sel.size || sel.has(f[0]) || sel.has(f[1]))); }
 }
 /** Переход по щелчку на плашку: открыть главу, где написана команда. */
 function jumpOpenSource(key) {

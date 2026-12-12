@@ -128,7 +128,7 @@ async function rntSetup(cfg, ui) {
   ui && ui.status(t('ar.prep'));
   await new Promise(r => setTimeout(r, 20));
   let R;
-  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }, await availableBlobs()); }
+  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }, await availableBlobs()); }
   catch (e) { throw new Error(t('ar.err', e && e.message || e)); }
   if (!R.files.length || !R.start) throw new Error(t('ar.err.empty'));
   const files = R.files.filter(f => /\.rpy$/.test(f.path) && !/^game\/tl\//.test(f.path));

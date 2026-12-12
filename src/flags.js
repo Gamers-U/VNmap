@@ -108,17 +108,24 @@ function flagAnalysis() {
   }
   for (const nm of reg.keys()) get(nm);
   /* достижимость и «эхо» */
-  const adj = new Map();
-  for (const e of P.edges) { if (!nodeOf(e.from) || !nodeOf(e.to) || nodeOf(e.from).type === 'note' || nodeOf(e.to).type === 'note') continue; if (!adj.has(e.from)) adj.set(e.from, []); adj.get(e.from).push(e.to); }
+  const adj = new Map();                                       // соседи без повторов: один и тот же переход, найденный много раз, не должен множить обход
+  const adjAdd = (x, y) => { let q = adj.get(x); if (!q) adj.set(x, q = new Set()); q.add(y); };
+  for (const e of P.edges) { if (!nodeOf(e.from) || !nodeOf(e.to) || nodeOf(e.from).type === 'note' || nodeOf(e.to).type === 'note') continue; adjAdd(e.from, e.to); }
   if (typeof jumpAnalysis === 'function') {                    // переходы jump и call в тексте глав тоже ведут из блока в блок (у импортированных игр стрелок на карте может не быть)
     try {
-      const link = (x, y) => { const a = nodeOf(x), b = nodeOf(y); if (!a || !b || a.type === 'note' || b.type === 'note') return; if (!adj.has(x)) adj.set(x, []); adj.get(x).push(y); }, seq = new Map();
+      const link = (x, y) => { const a = nodeOf(x), b = nodeOf(y); if (!a || !b || a.type === 'note' || b.type === 'note') return; adjAdd(x, y); }, seq = new Map();
       for (const L of jumpAnalysis().links) { link(L.from, L.to); if (!seq.has(L.from)) seq.set(L.from, []); seq.get(L.from).push(...L.items); }
       /* «call сцена1», «call сцена2» подряд в одном блоке: после возврата из первой игра идёт ко второй, поэтому путь есть и между самими сценами */
       for (const [from, arr] of seq) {
         const fl = (nodeOf(from).files || []);
         arr.sort((a, b) => (fl.indexOf(a.file) - fl.indexOf(b.file)) || a.line - b.line);
-        arr.forEach((it, i) => { if (it.stmt === 'call' && it.toNode) for (let j = i + 1; j < arr.length; j++) if (arr[j].toNode) link(it.toNode.id, arr[j].toNode.id); });
+        /* от цели каждого «call» путь идёт к целям всех следующих переходов. Достаточно связать её с целями до следующего «call» включительно:
+           дальше путь продолжит следующий «call» (достижимость та же, а связей не k², а k: у блоков с сотнями «call» подряд это главное время разбора) */
+        const tg = arr.filter(it => it.toNode);
+        for (let i = 0; i < tg.length; i++) {
+          if (tg[i].stmt !== 'call') continue;
+          for (let j = i + 1; j < tg.length; j++) { link(tg[i].toNode.id, tg[j].toNode.id); if (tg[j].stmt === 'call') break; }
+        }
       }
     } catch (e) { /* без переходов по коду */ }
   }
@@ -126,7 +133,7 @@ function flagAnalysis() {
   const reach = id => {
     if (reachCache.has(id)) return reachCache.get(id);
     const seen = new Set([id]), q = [id];
-    while (q.length) { const x = q.shift(); for (const y of adj.get(x) || []) if (!seen.has(y)) { seen.add(y); q.push(y); } }
+    for (let i = 0; i < q.length; i++) for (const y of adj.get(q[i]) || []) if (!seen.has(y)) { seen.add(y); q.push(y); }
     reachCache.set(id, seen); return seen;
   };
   const direct = new Set(P.edges.map(e => e.from + '>' + e.to));
@@ -166,16 +173,37 @@ function echoGeom(a, b, bowK = 1) {
   const bow = Math.min(90, 40 + L * 0.08) * bowK;
   return bezierGeom(p0, NORMAL[sa], p1, NORMAL[sb], [[(p0[0] + p1[0]) / 2 - dy / L * bow, (p0[1] + p1[1]) / 2 + dx / L * bow]]);
 }
+/** Плотная карта (больше 500 стрелок «эхо» или переходов из текста, такие бывают у больших импортированных игр) нечитаема целиком:
+    рисуем только стрелки выбранных блоков (не больше 500). Без выбора на такой карте стрелок нет, в подсказке кнопки сказано почему. */
+const LINK_CAP = 500;
+function linkCapView(all) {
+  if (all.length <= LINK_CAP) return { list: all, total: all.length, capped: false };
+  const sel = UI.sel;
+  return { list: sel.size ? all.filter(L => sel.has(L.from) || sel.has(L.to)).slice(0, LINK_CAP) : [], total: all.length, capped: true };
+}
+const echoLinks = () => linkCapView(flagAnalysis().links);
+const echoRel = (sel, a, b) => !sel.size || sel.has(a) || sel.has(b);
+let ECHO_ST = null;                                              // что нарисовано сейчас: { list, total, capped }
+const echoMenuLabel = () => ECHO_ST && ECHO_ST.capped ? t('echo.cap.s', ECHO_ST.list.length, ECHO_ST.total) : t('tb.echo');
+/** Один раз на проект и вид стрелок сказать, почему на карте нет стрелок. */
+function capNotice(kind, V) {
+  if (!V || !V.capped) return;
+  const k = (P.uid || '') + '|' + kind; UI.capSaid = UI.capSaid || {};
+  if (UI.capSaid[k]) return; UI.capSaid[k] = 1;
+  toast(t('link.cap.note', t('link.k.' + kind), V.total), 7000);
+}
+function echoTip(E) { ECHO_ST = E; capNotice('echo', E); const b = typeof BTN !== 'undefined' && BTN && BTN.echo; if (b) { b.setAttribute('data-tip', E && E.capped ? t('echo.cap', E.list.length, E.total) : t('tb.echo')); b.classList.toggle('capped', !!(E && E.capped)); } }
 function renderEchoes() {
   if (!gEchoes) return;
   gEchoes.replaceChildren();
-  if (!S.echo || !P.nodes.length) return;
-  const pl = pal(), sel = UI.sel;
-  for (const L of flagAnalysis().links) {
+  if (!S.echo || !P.nodes.length) { echoTip(null); return; }
+  const pl = pal(), sel = UI.sel, E = echoLinks();
+  echoTip(E);
+  for (const L of E.list) {
     const a = nodeById(L.from), b = nodeById(L.to); if (!a || !b) continue;
     const G = echoGeom(a, b), col = L.bad ? pl.colors.red : pl.colors.purple;
-    const rel = !sel.size || sel.has(L.from) || sel.has(L.to);
-    const g = s('g', { class: 'echo' + (rel ? '' : ' dim') + (L.bad ? ' bad' : ''), 'data-echo': L.from + '>' + L.to });
+    const g = s('g', { class: 'echo' + (echoRel(sel, L.from, L.to) ? '' : ' dim') + (L.bad ? ' bad' : ''), 'data-echo': L.from + '>' + L.to });
+    g._ends = [L.from, L.to];
     g.append(s('title', {}, (L.bad ? t('echo.bad') + ': ' : t('echo.tip') + ': ') + L.names.join(', ')));
     g.append(s('path', { class: 'ec-line', d: G.d, fill: 'none', stroke: col }));
     g.append(s('path', { class: 'ec-head', d: G.head, fill: col, stroke: col }));
@@ -190,6 +218,14 @@ function renderEchoes() {
     lg.append(pg); g.append(lg);
     gEchoes.append(g);
   }
+}
+/** Выбор блока меняет у «эхо» только приглушение: не пересобираем сотни стрелок ради смены одного класса. */
+function refreshEchoSel() {
+  if (!gEchoes) return;
+  const E = S.echo && P.nodes.length ? echoLinks() : null;
+  if (!E || E.capped || gEchoes.childElementCount !== E.list.length) { renderEchoes(); return; }
+  const sel = UI.sel;
+  for (const g of gEchoes.children) { const f = g._ends; if (!f) { renderEchoes(); return; } g.classList.toggle('dim', !echoRel(sel, f[0], f[1])); }
 }
 
 /* ---------- окно «новый флаг» ---------- */

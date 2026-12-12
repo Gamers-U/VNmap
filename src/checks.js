@@ -14,6 +14,7 @@ Object.assign(D, {
   'sc.show': ['Показать на карте', 'Show on the map'], 'sc.script': ['Открыть скрипт', 'Open the script'], 'sc.hide': ['Скрыть это замечание', 'Hide this finding'],
   'sc.unhide': ['Вернуть', 'Restore'],
   'sc.hidden': ['Скрытые замечания: {0}', 'Hidden findings: {0}'],
+  'sc.more': ['Показать ещё {0} (осталось {1})', 'Show {0} more ({1} left)'],
   'sc.hidden.h': ['Вы решили, что это не ошибки. Они не считаются, пока их не вернуть.', 'You decided these are not problems. They are not counted until restored.'],
   'sc.foot': ['Проверка идёт по карте и скриптам и считается без ИИ. Если программа не может разобрать условие, она его пропускает, а не гадает.', 'The check works on the map and scripts, without AI. If a condition cannot be read, it is skipped rather than guessed.'],
   'sc.none.sev': ['В этой категории пусто.', 'Nothing in this category.'],
@@ -61,6 +62,7 @@ const SC_ORDER = ['nostart', 'flagnoset', 'duplabel', 'badjump', 'unreach', 'dea
 /** id скрытого замечания: из ключа и автора. Один человек на двух устройствах получает одну запись, двое разных людей две, и после слияния лишняя убирается при нормализации. */
 const ignId = (key, by) => { const s = String(key) + '\u0001' + String(by || ''); return 'x_' + hashStr(s).toString(36) + hashStr(s.split('').reverse().join('')).toString(36); };
 let SC_ST = { sev: 'all', hidden: false };
+const SC_FIRST = 100, SC_MORE = 200;
 
 function scHide(f) { if (P.ign.some(x => x.key === f.key)) return; P.ign.push({ id: ignId(f.key, S.author), key: f.key, by: S.author || '' }); commit(true); }
 function scRestore(key) { P.ign = P.ign.filter(x => x.key !== key); commit(true); }
@@ -93,18 +95,28 @@ function openStoryChecks(opts) {
         const codes = [...byCode.keys()].sort((a, b) => rank(a) - rank(b) || SC_ORDER.indexOf(a) - SC_ORDER.indexOf(b));
         for (const code of codes) {
           const list = byCode.get(code), worst = list.some(f => f.sev === 'err') ? 'err' : list.some(f => f.sev === 'warn') ? 'warn' : 'info';
-          body.append(h('div', { class: 'sc-g' },
+          const g = h('div', { class: 'sc-g' },
             h('div', { class: 'sc-gh' }, h('i', { class: 'sc-dot s-' + worst }), h('span', { class: 'sc-gt' }, t('sc.g.' + code)), h('span', { class: 'sc-gc' }, String(list.length))),
-            h('div', { class: 'sc-gd' }, t('sc.gh.' + code)),
-            ...list.map(f => scRow(f, false))));
+            h('div', { class: 'sc-gd' }, t('sc.gh.' + code)));
+          scRows(g, list, false);
+          body.append(g);
         }
         /* скрытые */
         foot.replaceChildren();
         if (hid.length) {
           foot.append(h('button', { class: 'sc-hid', onclick: () => { SC_ST.hidden = !SC_ST.hidden; paint(); } }, icon(SC_ST.hidden ? 'up' : 'down', 14), t('sc.hidden', hid.length)));
-          if (SC_ST.hidden) { body.append(h('div', { class: 'sc-g sc-hg' }, h('div', { class: 'sc-gd' }, t('sc.hidden.h')), ...hid.map(f => scRow(f, true)))); }
+          if (SC_ST.hidden) { const g = h('div', { class: 'sc-g sc-hg' }, h('div', { class: 'sc-gd' }, t('sc.hidden.h'))); scRows(g, hid, true); body.append(g); }
         }
         foot.append(h('div', { class: 'sc-note' }, t('sc.foot')));
+      };
+      /* Строки группы порциями: у большой игры замечаний тысячи, и окно, строящее их все сразу, открывается около секунды. Первая порция 100, дальше по 200 по кнопке. */
+      const scRows = (g, list, hidden) => {
+        const put = from => {
+          const to = Math.min(list.length, from + (from ? SC_MORE : SC_FIRST));
+          for (let i = from; i < to; i++) g.append(scRow(list[i], hidden));
+          if (to < list.length) g.append(h('button', { class: 'btn sm sc-more', onclick: ev => { ev.currentTarget.remove(); put(to); } }, t('sc.more', Math.min(SC_MORE, list.length - to), list.length - to)));
+        };
+        put(0);
       };
       const scRow = (f, hidden) => {
         const acts = h('div', { class: 'sc-act' });

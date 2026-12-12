@@ -142,7 +142,7 @@ function applyHits(set) {
 function refreshSel() {
   NODE_EL.forEach((el, id) => el.classList.toggle('sel', UI.sel.has(id)));
   EDGE_EL.forEach((el, id) => el.classList.toggle('sel', UI.edge === id));
-  renderEchoes(); renderJumps();
+  refreshEchoSel(); refreshJumpSel();
   renderHandles();
 }
 /** Где стоит «призрак» на сегменте i. Если в этом месте лежит плашка стрелки, призрак сдвигается вдоль сегмента,

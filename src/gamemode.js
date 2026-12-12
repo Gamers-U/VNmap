@@ -50,7 +50,7 @@ async function gmTemplate() {
   return await new Response(ds).text();
 }
 async function gmPrepare() {
-  const R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }, await availableBlobs());
+  const R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }, await availableBlobs());
   const by = { img: { n: 0, size: 0 }, aud: { n: 0, size: 0 }, voice: { n: 0, size: 0 } };
   for (const b of R.bin) { const k = gmKind(b.path); if (by[k]) { by[k].n++; by[k].size += +b.size || 0; } }
   return { R, by };

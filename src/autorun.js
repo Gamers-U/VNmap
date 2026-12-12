@@ -108,7 +108,7 @@ async function arCompute(cfg, ui) {
   ui.status(t('ar.prep'));
   await new Promise(r => setTimeout(r, 20));
   let R;
-  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }, await availableBlobs()); }
+  try { R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }, await availableBlobs()); }
   catch (e) { throw new Error(t('ar.err', e && e.message || e)); }
   if (!R.files.length || !R.start) throw new Error(t('ar.err.empty'));
   const binMap = new Map(); R.bin.forEach(b => binMap.set(b.path, b.bid));
@@ -353,7 +353,7 @@ const openAutorun = () => openTimeWindow('time');
 /** Сопоставление «метка → id блока» для построения пути на карте. */
 function arFillLabels(map) {
   try {
-    const R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true }, new Map());
+    const R = compileProject({ mode: 'split', includeDocs: false, includeSource: false, includeUnreachable: true, skipChecks: true }, new Map());
     for (const b of R.blockLabels || []) { map.set(b.label, b.id); for (const f of b.files) map.set(f.label, b.id); }
   } catch (e) { /* карта путей не построится: останется только список */ }
 }
