@@ -184,7 +184,7 @@ function openCharPage(charId) {
         const sel = h('select', { class: 'inp cp-sel', id: 'cp-pick', 'aria-label': t('cp.pick') }, ...P.characters.map(x => h('option', { value: x.id }, cpName(x) + ' · ' + x.tag)));
         sel.value = c.id; sel.addEventListener('change', () => { CP_ST.id = sel.value; CP_ST.more = 12; paint(); body.scrollTop = 0; });
         const gname = cmpGameName(c);
-        const av = h('div', { class: 'cp-av', style: { background: 'var(--c-' + c.color + ')' } }, h('span', {}, (cpName(c)[0] || '?').toUpperCase()));
+        const avc = pal().colors[c.color] || pal().colors.blue, av = h('div', { class: 'cp-av', style: { background: avc, color: onColor(avc) } }, h('span', {}, (cpName(c)[0] || '?').toUpperCase()));
         const first = cpAssets(c).map(a => { const k = a.expr.find(k => assetMeta(a, k)); return k !== undefined ? [a, k] : (assetMeta(a, '') ? [a, ''] : null); }).find(Boolean);
         if (first) { const im = h('img', { alt: '' }); blobUrl(assetMeta(first[0], first[1]).bid).then(u => { if (u) { im.src = u; av.replaceChildren(im); } }); }
         body.append(h('div', { class: 'cp-head' }, av,

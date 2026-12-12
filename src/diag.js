@@ -93,7 +93,7 @@ async function diagCollect() {
     const br = ch ? 'Chrome ' + ch[1] : (/Firefox\/([\d.]+)/.exec(ua) ? 'Firefox ' + /Firefox\/([\d.]+)/.exec(ua)[1] : /Version\/([\d.]+).*Safari/.exec(ua) ? 'Safari ' + /Version\/([\d.]+)/.exec(ua)[1] : '?');
     r.push(row('info', t('dgn.where'), DESK ? t('dgn.where.desk', DESK.platform || '?', el ? el[1] : '?', ch ? ch[1] : '?') : t('dgn.where.web', br, navigator.platform || '?')));
     r.push(row('info', t('dgn.screen'), t('dgn.screen.v', window.innerWidth, window.innerHeight, (window.devicePixelRatio || 1).toFixed(2).replace(/\.?0+$/, ''))));
-    r.push(row('info', t('dgn.ui'), t('dgn.ui.v', S.lang || '?', typeof uiPro === 'function' && uiPro() ? t('dgn.ui.pro') : t('dgn.ui.simple'), S.theme || 'auto')));
+    r.push(row('info', t('dgn.ui'), t('dgn.ui.v', S.lang || '?', typeof uiPro === 'function' && uiPro() ? t('dgn.ui.pro') : t('dgn.ui.simple'), (S.theme || '?') + (S.themeAuto ? ' (' + t('ui.theme.auto').toLowerCase() + ')' : ''))));
     let stOk = false, kb = 0;
     try {
       const k = 'vnmap.diag.probe'; localStorage.setItem(k, '1'); stOk = localStorage.getItem(k) === '1'; localStorage.removeItem(k);

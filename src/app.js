@@ -126,10 +126,28 @@ function updateStatus() {
   if (typeof syRefreshOpen === 'function') syRefreshOpen();
 }
 function toggleTheme() {
+  S.themeAuto = false;                                          // выбрали сами: больше за системой не следуем
   S.theme = S.theme === 'dark' ? 'light' : 'dark';
-  applyTheme(); saveSettings(); renderAll();
+  applyTheme(); saveSettings(); renderAll(); themeBtnSync();
+}
+function themeBtnSync() {
   if (BTN.theme) { const nb = tbtn(S.theme === 'dark' ? 'sun' : 'moon', '', t('top.theme'), () => toggleTheme()); BTN.theme.replaceWith(nb); BTN.theme = nb; }
 }
+/** Тёмная ли тема в системе (null — не узнать). */
+function systemDark() { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return null; } }
+/** «Как в системе»: пока включено, тема переключается вместе с системной (в том числе днём и ночью). */
+function themeAutoSet(on) {
+  S.themeAuto = !!on;
+  const was = S.theme; themeFromSystem(); applyTheme(); saveSettings();
+  if (S.theme !== was) { renderAll(); themeBtnSync(); }
+}
+let _themeWatch = false;
+function themeWatch() {
+  if (_themeWatch) return; _themeWatch = true;
+  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.themeAuto) themeAutoSet(true); }); } catch (e) { /* старый браузер */ }
+}
+/** Если выбрано «как в системе», берёт тему из системы (сам вид не меняет: для этого applyTheme). */
+function themeFromSystem() { if (S.themeAuto) { const d = systemDark(); if (d !== null) S.theme = d ? 'dark' : 'light'; } }
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', S.theme);
   document.documentElement.lang = S.lang;
@@ -188,6 +206,7 @@ function onKey(e) {
   if (key === '=' || key === '+') { zoomCenter(1.25); return; }
   if (key === '-') { zoomCenter(1 / 1.25); return; }
   if (key === 'enter') { if (UI.sel.size === 1) { e.preventDefault(); openNodeModal([...UI.sel][0]); } else if (UI.edge) openEdgeModal(UI.edge); return; }
+  if (key.startsWith('arrow') && !e.ctrlKey && (e.altKey || (!UI.sel.size && document.activeElement === stage)) && mapKey(e, key.slice(5))) return;      // выбор блока с клавиатуры (mapkeys.js)
   if (key.startsWith('arrow') && UI.sel.size) {
     e.preventDefault();
     const st = (e.shiftKey ? 5 : 1) * GRID;
@@ -200,7 +219,7 @@ function boot() {
   if (typeof GAME !== 'undefined' && GAME) { gameBoot(); return; }
   if (typeof satIsWin === 'function' && satIsWin()) { satBoot(); return; }          // вынесенное окно (satellite.js)
   loadSettings();
-  applyTheme();
+  themeFromSystem(); applyTheme(); themeWatch();
   let p = loadProject(), first = false;
   if (!p) { p = demoProject(); first = true; }
   rsEarly();                                                                  // непрочитанный проект: копия или защита от перезаписи, до первой записи

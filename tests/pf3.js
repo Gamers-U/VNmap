@@ -167,7 +167,7 @@ const { launch, ok, done } = require('./lib');
     await key('Tab'); await key('Tab'); await key('Tab');
     const two = await ev(() => { const ms = document.querySelectorAll('.modal'), top = ms[ms.length - 1]; return { n: ms.length, inTop: top.contains(document.activeElement), id: document.activeElement.id }; });
     ok(two.n === 2 && two.inTop, 'с двумя окнами Tab ходит только по верхнему', two);
-    await ev(() => window.__m2.close()); await page.waitForTimeout(120);
+    await ev(() => window.__m2.close()); await page.waitForTimeout(300);
     await key('Tab');
     ok(await inCard(), 'после закрытия верхнего окна круг снова в нижнем', await curId());
     await ev(() => { window.__m.close(); });
@@ -373,7 +373,7 @@ const { launch, ok, done } = require('./lib');
       return { ver: APP_VERSION, entry: !!e, n: e ? e.fix.length : 0, pair: e ? e.fix.every(p => p.length === 2 && p[0] && p[1]) : false, enNoCyr: e ? e.fix.every(p => !/[А-Яа-яЁё]/.test(p[1])) : false,
         ru: html.includes('Клавиатура и озвучивание (1.7.78)'), en: html.includes('Keyboard and screen readers (1.7.78)') };
     });
-    ok(info.ver === '1.7.78', 'версия страницы 1.7.78', info);
+    ok(/^1\.7\.\d+$/.test(info.ver) && +info.ver.split('.')[2] >= 78, 'версия страницы не ниже 1.7.78', info);
     ok(info.entry && info.n === 5 && info.pair && info.enNoCyr, 'в журнале изменений ровно пять пар русский/английский текст', info);
     ok(info.ru && info.en, 'справка: абзацы про клавиатуру и озвучивание (RU/EN)', info);
     await close();

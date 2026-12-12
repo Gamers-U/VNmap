@@ -170,14 +170,14 @@ async function satPop(tool, m) {
 function satStorage(e) {
   if (e.key !== LS_S) return;
   const lang = S.lang, theme = S.theme;
-  loadSettings();
+  loadSettings(); themeFromSystem();
   if (S.lang !== lang) { if (SAT.tool) { location.reload(); return; } applyTheme(); renderAll(); return; }
   if (S.theme !== theme) applyTheme();
 }
 
 /* ---------- окно-спутник ---------- */
 async function satBoot() {
-  loadSettings(); applyTheme();
+  loadSettings(); themeFromSystem(); applyTheme(); themeWatch();
   document.documentElement.classList.add('desktop', 'sat-win');
   P = emptyProject(); reindex(); resetHistory();
   initCanvas(); buildChrome();

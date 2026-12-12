@@ -6,6 +6,7 @@ let drag = null, lastClick = { key: '', t: 0, x: 0, y: 0 }, tipEl = null, animTo
 
 function initCanvas() {
   stage = $('#stage');
+  stage.tabIndex = 0; stage.setAttribute('role', 'application');                           // на карту можно встать клавишей Tab (mapkeys.js)
   svg = s('svg', { id: 'svg', 'font-family': FONT_FAMILY });
   world = s('g', { id: 'world' });
   gJumps = s('g', { id: 'jumps' }); gEchoes = s('g', { id: 'echoes' }); gEdges = s('g', { id: 'edges' }); gNodes = s('g', { id: 'nodes' }); gOver = s('g', { id: 'over' }); gHandles = s('g', { id: 'handles' });
@@ -65,6 +66,7 @@ function zoomCenter(f) { const r = stage.getBoundingClientRect(); zoomAt(r.left 
 function cancelAnim() { animTok = null; }
 function animateTo(tx, ty, tk, ms = 460) {
   const v = P.view, a = { x: v.x, y: v.y, k: v.k }, t0 = performance.now(), tok = {};
+  if (motionOff()) { animTok = null; v.x = tx; v.y = ty; v.k = tk; applyView(); return; }          // в системе отключены анимации: карта перескакивает, а не летит
   animTok = tok;
   (function step(now) {
     if (animTok !== tok) return;
@@ -130,7 +132,7 @@ function refreshNode(id) {
   if (typeof LGH !== 'undefined' && LGH.on) lgHeatNode(id);
   scheduleEdges(); positionToolbar();
 }
-function renderAll() { renderEdges(); renderNodes(); if (typeof updateStatus === 'function') updateStatus(); buildToolbar(); if (typeof collabMarks === 'function') collabMarks(); }
+function renderAll() { renderEdges(); renderNodes(); if (typeof updateStatus === 'function') updateStatus(); buildToolbar(); mapAria(); if (typeof collabMarks === 'function') collabMarks(); }
 function scheduleRender() { if (_rAll) return; _rAll = requestAnimationFrame(() => { _rAll = 0; renderAll(); }); }
 function scheduleEdges() { if (_rEdges) return; _rEdges = requestAnimationFrame(() => { _rEdges = 0; renderEdges(); positionToolbar(); }); }
 function applyHits(set) {

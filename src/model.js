@@ -42,7 +42,7 @@ function guiClean(g) {
 
 const ACH_TRIGS = ['ending', 'block', 'endings_all', 'cg_all', 'manual'];   // когда выдаётся достижение
 const DEFAULT_BUILD = { mode: 'split', placeholders: true, skipMissingAudio: true, endingCard: true, endingCounter: true, includeUnreachable: true, includeDocs: true, includeSource: true, endingCredits: false, tlMin: 'draft', extras: true };
-const DEFAULT_S = { theme: 'dark', lang: 'ru', grid: 'dots', snap: true, wheel: 'zoom', transition: 'dissolve', echo: true, jumps: true, updRepo: '', updAuto: true, updChecked: 0, updSeen: '', shSeen: '' };
+const DEFAULT_S = { theme: 'dark', themeAuto: false, lang: 'ru', grid: 'dots', snap: true, wheel: 'zoom', transition: 'dissolve', echo: true, jumps: true, updRepo: '', updAuto: true, updChecked: 0, updSeen: '', shSeen: '' };
 let S = Object.assign({}, DEFAULT_S);
 let P = null;
 const UI = {
@@ -545,7 +545,10 @@ function saveNow() {
 function saveSettings() { lsSet(LS_S, JSON.stringify(S)); }
 function setSaveState(st) { UI.saveState = st; if (typeof updateSaveBadge === 'function') updateSaveBadge(); }
 function loadSettings() {
-  try { const j = JSON.parse(lsGet(LS_S) || 'null'); if (j && typeof j === 'object') S = Object.assign({}, DEFAULT_S, j); } catch (e) { /* по умолчанию */ }
+  let had = false;
+  try { const j = JSON.parse(lsGet(LS_S) || 'null'); if (j && typeof j === 'object') { S = Object.assign({}, DEFAULT_S, j); had = true; } } catch (e) { /* по умолчанию */ }
+  if (!had) S.themeAuto = true;                                  // первый запуск: тема как в системе; у тех, кто уже выбрал, ничего не меняется
+  S.themeAuto = !!S.themeAuto;
   if (!['ru', 'en'].includes(S.lang)) S.lang = 'ru';
   if (!THEMES[S.theme]) S.theme = 'dark';
   UI.lastBackup = +lsGet(LS_B) || 0;
