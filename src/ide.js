@@ -43,6 +43,7 @@ Object.assign(D, {
   'ide.ext.load': ['Загрузить с диска', 'Load from disk'], 'ide.ext.keep': ['Оставить мои правки', 'Keep my changes'], 'ide.ext.resave': ['Сохранить заново', 'Save again'],
   'ide.over.q': ['Перезаписать файл?', 'Overwrite the file?'], 'ide.over.t': ['«{0}» изменили на диске после того, как вы его открыли. Перезаписать вашими правками?', '“{0}” was changed on disk after you opened it. Overwrite with your changes?'], 'ide.over.ok': ['Перезаписать', 'Overwrite'],
   'ide.empty': ['Откройте файл слева', 'Open a file on the left'],
+  'ide.empty.files': ['Показать список файлов', 'Show the file list'],
   'ide.empty.h': ['Ctrl+P: быстрый переход к файлу · Ctrl+S: сохранить · Ctrl+G: к строке', 'Ctrl+P: go to a file · Ctrl+S: save · Ctrl+G: go to a line'],
   'ide.qo.ph': ['Имя файла…', 'File name…'], 'ide.qo.virt': ['внутри проекта', 'inside the project'],
   'ide.lang.text': ['Обычный текст', 'Plain text'], 'ide.lang.renpy': ['Ren\'Py', 'Ren\'Py'], 'ide.lang.python': ['Python', 'Python'], 'ide.lang.json': ['JSON', 'JSON'], 'ide.lang.markdown': ['Markdown', 'Markdown'],
@@ -77,7 +78,7 @@ function openIde(opts) {
   closePopover();
   if (IDEW && !IDEW.m.closed) { IDEW.focus(opts); return IDEW.m; }
   const api = ideDiskApi(), key = typeof rpKey === 'function' ? rpKey() : String((P && (P.uid || P.name)) || 'x');
-  const S_ = { fs: +(S.ide && S.ide.fs) || 0, root: null, dirs: new Map([['', { items: null, open: true }]]), tabs: [], active: null, sel: '', hidden: !!(S.ide && S.ide.hidden), side: !(S.ide && S.ide.side === false), secVirt: true, secDisk: true, filter: '', files: null, ol: !(S.ide && S.ide.ol === false), ai: !!(S.ide && S.ide.ai), wrapLines: !(S.ide && S.ide.wrap === false), map: !!(S.ide && S.ide.map), nav: [], status: null, poll: 0, dead: false };
+  const S_ = { fs: +(S.ide && S.ide.fs) || 0, root: null, dirs: new Map([['', { items: null, open: true }]]), tabs: [], active: null, sel: '', hidden: !!(S.ide && S.ide.hidden), side: S.ide && typeof S.ide.side === 'boolean' ? S.ide.side : innerWidth > 760, secVirt: true, secDisk: true, filter: '', files: null, ol: !(S.ide && S.ide.ol === false), ai: !!(S.ide && S.ide.ai), wrapLines: !(S.ide && S.ide.wrap === false), map: !!(S.ide && S.ide.map), nav: [], status: null, poll: 0, dead: false };
   let tree, tabsEl, host, emptyEl, statusL, statusR, banner, qEl, sideEl, mhead, rootChip, aiSideEl, aiSplitEl, aiBtn;
   const saveS = () => { S.ide = { hidden: S_.hidden, side: S_.side, sw: S_.sw || (S.ide && S.ide.sw) || 264, fs: S_.fs || 0, ol: S_.ol, ai: S_.ai, aw: S_.aw || (S.ide && S.ide.aw) || 360, engine: (S.ide && S.ide.engine) || '', wrap: S_.wrapLines, map: S_.map }; saveSettings(); };
 
@@ -327,8 +328,12 @@ function openIde(opts) {
   /* ---------- вкладки и редактор ---------- */
   let seq = 0;
   async function openRow(r, focusEd) {
-    if (r.t === 'virt') return openVirt(r.id, focusEd);
-    return openDisk(r.rel, focusEd);
+    const tab = r.t === 'virt' ? openVirt(r.id, focusEd) : await openDisk(r.rel, focusEd);
+    if (innerWidth <= 760 && S_.side && sideEl) {                    // на телефоне список файлов лежит поверх текста: после выбора файла он убирается
+      S_.side = false; sideEl.classList.add('hide'); if (S_.split) S_.split.classList.add('hide');
+      const tb = cur(); if (tb) setTimeout(() => tb.ed.measure(), 0);
+    }
+    return tab;
   }
   function openVirt(id, focusEd) {
     const c = virtOf(id); if (!c) return null;
@@ -783,7 +788,7 @@ function openIde(opts) {
       tabsEl = h('div', { class: 'ide-tabs scroll-x', id: 'ide-tabs' });
       banner = h('div', { class: 'ide-banner', hidden: true });
       host = h('div', { class: 'ide-edhost' });
-      emptyEl = h('div', { class: 'ide-empty' }, icon('code', 40, 1.2), h('div', { class: 'ide-empty-t' }, t('ide.empty')), h('div', { class: 'hint' }, t('ide.empty.h')));
+      emptyEl = h('div', { class: 'ide-empty' }, icon('code', 40, 1.2), h('div', { class: 'ide-empty-t' }, t('ide.empty')), h('div', { class: 'hint' }, t('ide.empty.h')), h('button', { class: 'btn ide-empty-files', onclick: () => { if (!S_.side) toggleSide(); } }, icon('list', 15), t('ide.empty.files')));
       const edWrap = h('div', { class: 'ide-edwrap' }, host, emptyEl);
       const main = h('div', { class: 'ide-main' }, h('div', { class: 'ide-tabbar' }, tabsEl), banner, edWrap);
       statusL = h('span', { class: 'ide-sl' }); statusR = h('span', { class: 'ide-sr' });

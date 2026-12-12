@@ -22,6 +22,26 @@ const RE_J_DECL = /^\s*(?:label|menu)\s+([A-Za-z_]\w*)(?=\s*[(:]|\s*$|\s+hide\b)
 const jKey = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
 
 let JUMP_CACHE = null;
+/* Что можно узнать о тексте главы, не зная остального проекта: какие в нём метки и откуда куда идут «jump» и «call».
+   Запоминается по самому тексту: после правки одной главы заново читается только она (на игре из 536 блоков анализ после правки
+   занимал около 0,1 с, из них чтение текстов около половины). Память ограничена: когда накопится много, всё забывается и читается заново. */
+const SCRIPT_MEMO = new Map(), SCRIPT_MEMO_MAX = 12000000;
+let SCRIPT_MEMO_LEN = 0, SCRIPT_MEMO_LANG = null;
+function scriptMemo(text) {
+  const key = String(text || '');
+  if (SCRIPT_MEMO_LANG !== S.lang) { SCRIPT_MEMO.clear(); SCRIPT_MEMO_LEN = 0; SCRIPT_MEMO_LANG = S.lang; }   // подписи условий зависят от языка
+  let r = SCRIPT_MEMO.get(key);
+  if (r) return r;
+  if (SCRIPT_MEMO_LEN > SCRIPT_MEMO_MAX) { SCRIPT_MEMO.clear(); SCRIPT_MEMO_LEN = 0; }
+  r = { labels: null, jumps: null, flags: null };
+  SCRIPT_MEMO.set(key, r); SCRIPT_MEMO_LEN += key.length + 64;
+  return r;
+}
+function scriptLabels(text) {
+  const m = scriptMemo(text);
+  if (!m.labels) { m.labels = []; for (const l of String(text || '').split('\n')) { const x = RE_J_DECL.exec(l); if (x) m.labels.push(x[1]); } }
+  return m.labels;
+}
 /** Метка или название → блок, которому принадлежит цель перехода. */
 function jumpTargetMap() {
   const map = new Map();
@@ -31,7 +51,7 @@ function jumpTargetMap() {
     put('blk_' + cmpIdent(slug(n.title), 'scene'), n, null);
     for (const f of n.files) {
       put(fileLabel(f), n, f); put(cmpIdent(fileLabel(f), 'chapter'), n, f); put(f.title, n, f);
-      for (const l of String(f.script || '').split('\n')) { const m = RE_J_DECL.exec(l); if (m) put(m[1], n, f); }
+      for (const nm of scriptLabels(f.script)) put(nm, n, f);
     }
   }
   for (const n of P.nodes) if (n.type !== 'note') put(n.title, n, null);        // названия блоков — в последнюю очередь, чтобы не затирать метки
@@ -49,45 +69,55 @@ function jumpCondText(fr) {
   if (fr.kind === 'choice') return '«' + short(fr.caption).slice(0, 26) + '»' + (fr.cond ? ' · ' + short(fr.cond) : '');
   return '';
 }
+/** Команды «jump» и «call» одной главы с условиями вокруг них (без привязки к проекту; результат по тексту запоминается). */
+function jumpStatements(text) {
+  const memo = scriptMemo(text);
+  if (memo.jumps) return memo.jumps;
+  const out = [];
+  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const stack = [], chains = new Map();
+  lines.forEach((raw, li) => {
+    const body = raw.trim(); if (!body || body.startsWith('#')) return;
+    const ind = raw.length - raw.replace(/^ +/, '').length;
+    while (stack.length && stack[stack.length - 1].indent >= ind) stack.pop();
+    let m, kind = '';
+    if ((m = RE_J_IF.exec(body))) kind = m[1];
+    else if (RE_J_ELSE.test(body)) kind = 'else';
+    if (kind !== 'elif' && kind !== 'else') { for (const k of [...chains.keys()]) if (k >= ind) chains.delete(k); }
+    else for (const k of [...chains.keys()]) if (k > ind) chains.delete(k);
+    if (kind === 'if') { chains.set(ind, [m[2]]); stack.push({ indent: ind, kind: 'if', cond: m[2] }); return; }
+    if (kind === 'while') { stack.push({ indent: ind, kind: 'while', cond: m[2] }); return; }
+    if (kind === 'elif') { const prev = (chains.get(ind) || []).slice(); chains.set(ind, [...prev, m[2]]); stack.push({ indent: ind, kind: 'elif', cond: m[2], prev }); return; }
+    if (kind === 'else') { stack.push({ indent: ind, kind: 'else', prev: (chains.get(ind) || []).slice() }); chains.delete(ind); return; }
+    if (RE_J_MENU.test(body)) { stack.push({ indent: ind, kind: 'menu' }); return; }
+    if (stack.some(x => x.kind === 'menu') && (m = RE_J_CHOICE.exec(body))) { stack.push({ indent: ind, kind: 'choice', caption: m[1].slice(1, -1), cond: m[2] || '' }); return; }
+    if (!(m = RE_J_STMT.exec(body))) return;
+    const stmt = m[1];
+    const rawTarget = jumpTargetName(stmt, m[2]);                     // «call имя from _call_имя» и «call имя(арг)»: цель только имя (1.7.62)
+    if (!rawTarget) return;                                           // «call screen …»: не метка
+    const conds = stack.map(jumpCondText).filter(Boolean);
+    const first = stack.find(x => x.kind !== 'menu');
+    out.push({ stmt, to: rawTarget, conds, branch: first ? (first.kind === 'else' ? 'else' : 'if') : 'plain', line: li, text: body });
+  });
+  memo.jumps = out;
+  return out;
+}
 function jumpAnalysis() {
   if (JUMP_CACHE && JUMP_CACHE.ver === DATA_VER && JUMP_CACHE.nodes === P.nodes.length && JUMP_CACHE.lang === S.lang) return JUMP_CACHE.data;
-  const targets = jumpTargetMap(), pairs = new Map();
+  const targets = jumpTargetMap(), pairs = new Map(), edgeKeys = new Set(P.edges.map(e => e.from + '>' + e.to));
   for (const n of P.nodes) {
     if (n.type === 'note') continue;
     for (const f of n.files) {
-      const lines = String(f.script || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
-      const stack = [], chains = new Map();
-      lines.forEach((raw, li) => {
-        const body = raw.trim(); if (!body || body.startsWith('#')) return;
-        const ind = raw.length - raw.replace(/^ +/, '').length;
-        while (stack.length && stack[stack.length - 1].indent >= ind) stack.pop();
-        let m, kind = '';
-        if ((m = RE_J_IF.exec(body))) kind = m[1];
-        else if (RE_J_ELSE.test(body)) kind = 'else';
-        if (kind !== 'elif' && kind !== 'else') { for (const k of [...chains.keys()]) if (k >= ind) chains.delete(k); }
-        else for (const k of [...chains.keys()]) if (k > ind) chains.delete(k);
-        if (kind === 'if') { chains.set(ind, [m[2]]); stack.push({ indent: ind, kind: 'if', cond: m[2] }); return; }
-        if (kind === 'while') { stack.push({ indent: ind, kind: 'while', cond: m[2] }); return; }
-        if (kind === 'elif') { const prev = (chains.get(ind) || []).slice(); chains.set(ind, [...prev, m[2]]); stack.push({ indent: ind, kind: 'elif', cond: m[2], prev }); return; }
-        if (kind === 'else') { stack.push({ indent: ind, kind: 'else', prev: (chains.get(ind) || []).slice() }); chains.delete(ind); return; }
-        if (RE_J_MENU.test(body)) { stack.push({ indent: ind, kind: 'menu' }); return; }
-        if (stack.some(x => x.kind === 'menu') && (m = RE_J_CHOICE.exec(body))) { stack.push({ indent: ind, kind: 'choice', caption: m[1].slice(1, -1), cond: m[2] || '' }); return; }
-        if (!(m = RE_J_STMT.exec(body))) return;
-        const stmt = m[1];
-        const rawTarget = jumpTargetName(stmt, m[2]);                     // «call имя from _call_имя» и «call имя(арг)»: цель только имя (1.7.62)
-        if (!rawTarget) return;                                           // «call screen …»: не метка
-        const tg = targets.get(jKey(rawTarget));
-        const conds = stack.map(jumpCondText).filter(Boolean);
-        const first = stack.find(x => x.kind !== 'menu');
-        const item = { stmt, to: rawTarget, conds, branch: first ? (first.kind === 'else' ? 'else' : 'if') : 'plain', file: f, node: n, line: li, text: body };
-        if (!tg) return;                                                  // метка вне проекта или не найдена: стрелку нарисовать не к чему
-        if (tg.node.id === n.id) return;                                  // переход внутри блока: на карте стрелка не нужна
-        if (P.edges.some(e => e.from === n.id && e.to === tg.node.id)) return;   // такая стрелка уже есть на карте
-        item.toNode = tg.node; item.toFile = tg.file;
+      for (const st of jumpStatements(f.script)) {
+        const tg = targets.get(jKey(st.to));
+        if (!tg) continue;                                              // метка вне проекта или не найдена: стрелку нарисовать не к чему
+        if (tg.node.id === n.id) continue;                              // переход внутри блока: на карте стрелка не нужна
         const key = n.id + '>' + tg.node.id;
+        if (edgeKeys.has(key)) continue;                                // такая стрелка уже есть на карте
+        const item = { stmt: st.stmt, to: st.to, conds: st.conds, branch: st.branch, file: f, node: n, line: st.line, text: st.text, toNode: tg.node, toFile: tg.file };
         if (!pairs.has(key)) pairs.set(key, { from: n.id, to: tg.node.id, items: [] });
         pairs.get(key).items.push(item);
-      });
+      }
     }
   }
   const data = { links: [...pairs.values()] };

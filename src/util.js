@@ -413,18 +413,25 @@ function openModal({ cls = '', build, onClose, dismiss = true }) {
   const card = h('div', { class: 'modal ' + cls });
   back.append(card);
   const m = { el: back, card, opened: performance.now(), onClose, closed: false, tag: null };
+  const opener = document.activeElement;                           // откуда открыли: при закрытии курсор клавиатуры возвращается туда
+  card.setAttribute('role', 'dialog'); card.tabIndex = -1;
   m.close = () => {
     if (m.closed) return; m.closed = true;
     const i = MODALS.indexOf(m); if (i >= 0) MODALS.splice(i, 1);
     back.classList.add('out'); setTimeout(() => back.remove(), 120);
+    const a = document.activeElement;
+    if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === 'function' && (!a || a === document.body || card.contains(a))) { try { opener.focus({ preventScroll: true }); } catch (e) { /* не вышло: не страшно */ } }
     if (m.onClose) m.onClose();
   };
   let down = false;
   back.addEventListener('pointerdown', e => { down = e.target === back; });
   back.addEventListener('pointerup', e => { if (down && e.target === back && dismiss && performance.now() - m.opened > 450) m.close(); down = false; });
   card.append(build(m));
+  const ttl = card.querySelector('.m-title');
+  if (ttl && (ttl.textContent || '').trim()) card.setAttribute('aria-label', ttl.textContent.trim().slice(0, 80));
   layer().append(back);
   MODALS.push(m);
+  setTimeout(() => { if (!m.closed && !card.contains(document.activeElement)) card.focus({ preventScroll: true }); }, 60);      // курсор не остаётся на кнопке под окном (Enter не откроет окно второй раз)
   return m;
 }
 /* Переносит курсор в поле через ms мс, но не отбирает его, если человек уже встал в другое поле этого же окна. */

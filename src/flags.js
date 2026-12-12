@@ -59,6 +59,23 @@ function condHint(cond, name) {
 }
 /** Имена, которые бывают в условиях, но задаются не нами (модули Python, встроенное Ren'Py). */
 const FLAG_EXTERN = new Set(['preferences', 'gui', 'achievement', 'math', 'random', 'time', 'os', 'sys', 're', 'json', 'datetime', '_', '_preferences', 'layout', 'style', 'im', 'Character', 'Dissolve', 'NoneType']);
+/** Что одна глава задаёт и проверяет (имена, условия, присваивания): зависит только от её текста, поэтому по тексту запоминается
+    (кроме проектов с переменными «persistent»: там имена приводятся к общему виду по реестру). */
+function flagScanText(text, pnorm) {
+  const declared = [], defs = [], users = [], setters = [];
+  for (let line of String(text || '').split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    line = pnorm(line);
+    let m;
+    if ((m = RE_DECL.exec(line))) { declared.push(m[1]); continue; }
+    if ((m = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/.exec(line))) defs.push(m[1]);
+    else if ((m = /^\s*(?:from\s+\S+\s+)?import\s+(.+)$/.exec(line))) m[1].split(',').forEach(x => { const q = x.trim().split(/\s+as\s+/); const nm = (q[1] || q[0]).trim().split('.')[0]; if (/^[A-Za-z_]\w*$/.test(nm)) defs.push(nm); });
+    else if ((m = /^\s*for\s+(.+?)\s+in\b/.exec(line))) m[1].replace(/[()]/g, '').split(',').forEach(x => { if (/^[A-Za-z_]\w*$/.test(x.trim())) defs.push(x.trim()); });
+    if ((m = RE_COND.exec(line)) || (m = RE_MENU_COND.exec(line))) users.push(m[1]);
+    else if ((m = RE_SETTER.exec(line)) && !['define', 'default', 'image', 'transform', 'screen', 'style', 'label'].includes(m[1])) setters.push({ name: m[1], val: m[3], py: !/^\s*\$/.test(line) });
+  }
+  return { declared, defs, users, setters };
+}
 let FLAG_CACHE = null;
 function flagAnalysis() {
   if (FLAG_CACHE && FLAG_CACHE.ver === DATA_VER && FLAG_CACHE.nodes === P.nodes.length) return FLAG_CACHE.data;
@@ -66,18 +83,15 @@ function flagAnalysis() {
   const pnorm = s => (P.vars.some(v => v.persist) ? String(s == null ? '' : s).replace(/(^|[^\w.])persistent\.([A-Za-z_]\w*)/g, (m, p, n) => (reg.has(n) && reg.get(n).persist ? p + n : m)) : s);   // persistent.имя считаем тем же флагом
   const setters = new Map(), usersRaw = [], declared = new Set(reg.keys()), pyDefs = new Set();
   const note = (map, name, rec) => { if (!map.has(name)) map.set(name, []); map.get(name).push(rec); };
+  const hasPersist = P.vars.some(v => v.persist);
   const scan = (node, file, text) => {
-    for (let line of String(text || '').split('\n')) {
-      if (!line.trim() || line.trim().startsWith('#')) continue;
-      line = pnorm(line);
-      let m;
-      if ((m = RE_DECL.exec(line))) { declared.add(m[1]); continue; }
-      if ((m = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/.exec(line))) pyDefs.add(m[1]);
-      else if ((m = /^\s*(?:from\s+\S+\s+)?import\s+(.+)$/.exec(line))) m[1].split(',').forEach(x => { const q = x.trim().split(/\s+as\s+/); const nm = (q[1] || q[0]).trim().split('.')[0]; if (/^[A-Za-z_]\w*$/.test(nm)) pyDefs.add(nm); });
-      else if ((m = /^\s*for\s+(.+?)\s+in\b/.exec(line))) m[1].replace(/[()]/g, '').split(',').forEach(x => { if (/^[A-Za-z_]\w*$/.test(x.trim())) pyDefs.add(x.trim()); });
-      if ((m = RE_COND.exec(line)) || (m = RE_MENU_COND.exec(line))) usersRaw.push({ node, file, cond: m[1] });
-      else if ((m = RE_SETTER.exec(line)) && !['define', 'default', 'image', 'transform', 'screen', 'style', 'label'].includes(m[1])) note(setters, m[1], { node, file, via: 'script', val: m[3], py: !/^\s*\$/.test(line) });
-    }
+    let rec;
+    if (hasPersist) rec = flagScanText(text, pnorm);
+    else { const mm = scriptMemo(text); rec = mm.flags || (mm.flags = flagScanText(text, x => x)); }
+    for (const nm of rec.declared) declared.add(nm);
+    for (const nm of rec.defs) pyDefs.add(nm);
+    for (const c of rec.users) usersRaw.push({ node, file, cond: c });
+    for (const st of rec.setters) note(setters, st.name, { node, file, via: 'script', val: st.val, py: st.py });
   };
   for (const n of P.nodes) for (const f of n.files) scan(n, f, f.script);
   if (typeof ccScan === 'function') for (const c of P.code || []) if (c.on !== false) { const sc = ccScan(c.text); for (const d of sc.defs) declared.add(d.name.split('.')[0]); for (const nm of sc.names) pyDefs.add(nm); }   // свой код: определения оттуда

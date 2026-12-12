@@ -15,9 +15,21 @@ const RE_SELF_LABEL = /^label\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*:/;
 /** Служебные метки Ren'Py (кроме start): движок вызывает их сам по имени (renpy/main.py, common/*.rpy). Имя менять нельзя. */
 const RPY_HOOK_LABELS = new Set(['quit', 'splashscreen', 'main_menu', 'before_main_menu', 'after_load', 'before_load', 'after_warp', 'game_menu', 'enter_game_menu', 'confirm_quit', 'hide_windows', 'save_screen', 'preferences_screen']);
 /** Блок, где глава сама объявляет такую метку (первая строка «label splashscreen:»): к нему стрелки не нужны, движок зовёт его сам. */
+/** Первая строка текста, где что-то написано (не пустая и не комментарий): весь текст на строки не режется. */
+function firstCodeLine(text) {
+  const s = String(text || '');
+  for (let pos = 0; pos <= s.length;) {
+    let e = pos; while (e < s.length && s.charCodeAt(e) !== 10 && s.charCodeAt(e) !== 13) e++;
+    const line = s.slice(pos, e);
+    if (line.trim() && !/^\s*#/.test(line)) return line;
+    if (e >= s.length) return undefined;
+    pos = e + 1 + (s.charCodeAt(e) === 13 && s.charCodeAt(e + 1) === 10 ? 1 : 0);
+  }
+  return undefined;
+}
 function nodeIsHook(n) {
   for (const f of n.files || []) {
-    const l = String(f.script || '').replace(/\r\n?/g, '\n').split('\n').find(x => x.trim() && !/^\s*#/.test(x));
+    const l = firstCodeLine(f.script);
     const m = l && RE_SELF_LABEL.exec(l.replace(/^\s+/, ''));
     if (m && RPY_HOOK_LABELS.has(m[1])) return true;
   }
