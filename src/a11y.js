@@ -8,6 +8,7 @@
    • то, что появляется на экране позже (окна, панель), подхватывается само, пачкой раз в десятую долю секунды.
    Названия не придумываются: если подходящего текста рядом нет, элемент остаётся как был. */
 
+Object.assign(D, { 'a11y.rm': ['Убрать «{0}»', 'Remove “{0}”'] });
 const A11Y = { q: new Set(), timer: 0, started: false };
 const A11Y_CAND = 'button, [role=button], select, input, textarea';
 const A11Y_FIELD = 'input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]), textarea, select';
@@ -54,6 +55,10 @@ function a11yFixOne(el) {
   if (tag === 'BUTTON' || el.getAttribute('role') === 'button') {
     if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return;
     const hasText = (el.textContent || '').trim().length > 0;
+    if (!hasText && (el.classList.contains('chip-x') || el.classList.contains('bb-chip-x'))) {            // крестик на фишке: «Убрать «название фишки»» (1.7.82); одно слово «Убрать» не говорит, что именно
+      const tx = ((el.parentElement && el.parentElement.textContent) || '').replace(/\s+/g, ' ').trim();
+      if (tx) { el.setAttribute('aria-label', t('a11y.rm', tx.length > 60 ? tx.slice(0, 57) + '…' : tx)); return; }
+    }
     if (tip && !hasText) { el.setAttribute('aria-label', tip); el.setAttribute('data-a11y', '1'); return; }
     if (!hasText && el.classList.contains('switch') && !el.closest('label') && !el.getAttribute('title')) {
       const nm = a11yRowName(el); if (nm) el.setAttribute('aria-label', nm);
@@ -63,7 +68,7 @@ function a11yFixOne(el) {
   if (!el.matches(A11Y_FIELD)) return;
   if (a11yHasName(el)) return;
   const type = (el.getAttribute('type') || '').toLowerCase();
-  if (el.getAttribute('placeholder') && type !== 'checkbox' && type !== 'radio') return;      // для текстовых полей запасное название — подсказка внутри поля
+  if (/\p{L}{3,}/u.test(el.getAttribute('placeholder') || '') && type !== 'checkbox' && type !== 'radio') return;      // для текстовых полей запасное название — подсказка внутри поля, если это слово («0» и «…» названием не служат)
   const nm = tip || a11yRowName(el);
   if (nm) el.setAttribute('aria-label', nm);
 }

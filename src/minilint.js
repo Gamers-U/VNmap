@@ -515,9 +515,33 @@ function mlMessage(f) {
 
 /** Кладёт находки мини-Lint в отчёт сборки. Однотипное по главе сворачивается: показываются первые шесть, остальные числом. */
 const ML_SHOW = 6;
+/* Находки мини-Lint запоминаются по главе: сборка, «Играть», запуск в Ren'Py и «Проверка сюжета» читают одни и те же скрипты, и в большинстве запусков с прошлого раза изменилась одна-две главы (1.7.82).
+   Ключ — отпечаток текста главы (длина и хеш) и отпечатки списков известных и заданных имён (для «[имя]» и «имя нигде не задано»): сменились имена в проекте — находки пересчитываются. */
+const ML_MEMO = new Map(), ML_SIGS = new WeakMap(), ML_HASH = new WeakMap();
+function mlSetSig(s) { if (!s) return ''; let g = ML_SIGS.get(s); if (g === undefined) { g = [...s].sort().join('\u0001'); ML_SIGS.set(s, g); } return g; }
+function mlTextSig(lines) {
+  let g = ML_HASH.get(lines);
+  if (g === undefined) {
+    let h = 2166136261, n = 0;
+    for (let i = 0; i < lines.length; i++) { const l = lines[i]; n += l.length + 1; for (let k = 0; k < l.length; k++) { h ^= l.charCodeAt(k); h = Math.imul(h, 16777619); } h ^= 10; h = Math.imul(h, 16777619); }
+    g = lines.length + ':' + n + ':' + (h >>> 0).toString(36); ML_HASH.set(lines, g);
+  }
+  return g;
+}
+/** mlLint с памятью: тот же результат, что у прямого вызова, но без повторного разбора главы, если текст и списки имён те же. */
+function mlLintMemo(file, lines, known, defd, only) {
+  const id = file && file.id;
+  if (!id) { const f = mlLint(lines, known, defd); return only ? f.filter(x => x.code === only) : f; }
+  const ts = mlTextSig(lines), ns = mlSetSig(known) + '\u0002' + mlSetSig(defd), kind = only || '';
+  let e = ML_MEMO.get(id);
+  if (!e || e.ts !== ts) { if (ML_MEMO.size > 4000) ML_MEMO.clear(); e = { ts, by: {} }; ML_MEMO.set(id, e); }
+  let hit = e.by[kind];
+  if (!hit || hit.ns !== ns) { let f = mlLint(lines, known, defd); if (only) f = f.filter(x => x.code === only); hit = e.by[kind] = { ns, found: f }; }
+  return hit.found.map(x => Object.assign({}, x));                                   // отчёт дописывает строку и счётчик повторов: отдаём копии
+}
 function mlReport(add, node, file, lines, lead, known, only, defd) {
   let found = [];
-  try { found = mlLint(lines, known, defd); if (only) found = found.filter(x => x.code === only); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
+  try { found = mlLintMemo(file, lines, known, defd, only); } catch (e) { return; }                      // проверка никогда не должна ломать сборку
   if (!found.length) return;
   if (found.some(x => x.code === 'undef')) {                                      // одно и то же имя в главе: одна находка и число повторов
     const seen = new Map(), keep = [];

@@ -564,7 +564,7 @@ const canUndo = () => HIST.i > 0 || !!HIST.timer;
 const canRedo = () => HIST.i < HIST.stack.length - 1;
 
 let _saveTimer = null;
-function scheduleSave() { if (typeof SAT !== 'undefined' && SAT.tool) return; clearTimeout(_saveTimer); _saveTimer = setTimeout(saveNow, 700); if (typeof deskDirty === 'function') deskDirty(); if (typeof ghDirty === 'function') ghDirty(); }
+function scheduleSave() { if (typeof SAT !== 'undefined' && SAT.tool) return; UI.editedAt = Date.now(); clearTimeout(_saveTimer); _saveTimer = setTimeout(saveNow, 700); if (typeof deskDirty === 'function') deskDirty(); if (typeof ghDirty === 'function') ghDirty(); }
 /** Только положение и масштаб карты изменились: копия в браузере обновится, но проект не считается изменённым (без плашки «есть изменения», автосохранения в файл, GitHub и Диска). */
 function scheduleViewSave() { if (typeof SAT !== 'undefined' && SAT.tool) return; clearTimeout(_saveTimer); _saveTimer = setTimeout(saveNow, 700); }
 function saveNow() {
@@ -585,10 +585,13 @@ function saveNow() {
     ok = lsSet(LS_P, str); if (ok) UI.lastStored = str;
     if (ok && freed.length) toast(t('sto.freed', freed.map(k => t(k)).join(', ')), 9000);
   }
+  UI.lsStale = !ok;                                                                  // копия в браузере отстала от проекта (desktop.js уберёт её после записи в файл)
   if (!ok) UI.saveWhy = lsQuotaErr() ? 'quota' : 'blocked';
   else { UI.saveWarnAt = 0; UI.savedAt = Date.now(); }                              // после удачной записи следующая неудача снова предупредит сразу; время видно в подсказке метки
-  setSaveState(ok ? 'saved' : 'error');
-  if (!ok && typeof stoFailNotice === 'function') stoFailNotice(UI.saveWhy);
+  const byFile = !ok && typeof deskFileCovers === 'function' && deskFileCovers();   // проект идёт в привязанный файл сам: «кончилось место» тут не авария
+  if (byFile) UI.saveWhy = 'file';
+  setSaveState(ok || byFile ? 'saved' : 'error');
+  if (!ok && !byFile && typeof stoFailNotice === 'function') stoFailNotice(UI.saveWhy);
   if (ok && !freed.length && typeof stoWatch === 'function') stoWatch();           // предупреждение не затирает сообщение об уборке
 }
 function saveSettings() { lsSet(LS_S, JSON.stringify(S)); }
