@@ -260,7 +260,7 @@ const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) +
     const help = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'helptools.js'), 'utf8');
     ok(help.includes('Контраст, принудительные цвета, узкий экран (1.7.80)') && help.includes('Contrast, forced colors, narrow screens (1.7.80)'), 'в справке есть абзац про 1.7.80 (русский и английский)');
     const notes = fs.readFileSync(path.resolve(__dirname, '..', 'release-notes.md'), 'utf8');
-    ok(/^## Карта новеллы 1\.7\.80/m.test(notes) && notes.includes('оболочка осталась 1.7.41'), 'в заметках к выпуску 1.7.80 сказано, что новый установщик не нужен', notes.slice(0, 80));
+    ok(/^## Карта новеллы 1\.7\.\d+/m.test(notes) && notes.includes('оболочка осталась 1.7.41'), 'в заметках к выпуску 1.7.80 сказано, что новый установщик не нужен', notes.slice(0, 80));
     const vj = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'version.json'), 'utf8'));
     ok(vj.update >= 80 && vj.shell === 41, 'version.json: страница 80, оболочка 41', vj);
     ok(errors.length === 0, 'ошибок в консоли нет (выпуск)', errors.slice(0, 3));

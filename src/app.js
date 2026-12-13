@@ -97,7 +97,16 @@ function saveWhenTip() {
   if (typeof DS !== 'undefined' && DS && DS.path && DS.savedAt) a.push(t('save.atfile', snWhen(DS.savedAt)));
   return a.length ? a.join(' ') + ' ' : '';
 }
+Object.assign(D, { 'app.name': ['Карта новеллы', 'Story Map'] });
+/** Название вкладки браузера: «Название проекта — Карта новеллы» (1.7.81). Две вкладки с разными проектами различаются в списке вкладок. В программе для компьютера заголовок окна ведёт оболочка, у окон-спутников и у HTML-игры свои заголовки. */
+function updateDocTitle() {
+  if ((typeof DESK !== 'undefined' && DESK) || (typeof GAME !== 'undefined' && GAME) || (typeof SAT !== 'undefined' && SAT.tool)) return;
+  const nm = typeof P !== 'undefined' && P && typeof P.name === 'string' ? P.name.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  const s = nm ? nm + ' — ' + t('app.name') : t('app.name');
+  if (document.title !== s) document.title = s;
+}
 function updateSaveBadge() {
+  updateDocTitle();
   const el = $('#save-badge'); if (!el) return;
   const st = UI.saveState;
   el.className = 'save-badge ' + st;
@@ -166,7 +175,7 @@ function onProjectReplaced() {
   renderAll(); applyView(); refreshNodeModal();
   if (REG && !REG.m.closed) renderReg();
   const pn = $('#proj-name'); if (pn) pn.value = P.name;
-  updateStatus(); updateUndoButtons();
+  updateDocTitle(); updateStatus(); updateUndoButtons();
   if (typeof mfAfterReplace === 'function') mfAfterReplace();
   if (typeof hsAfterReplace === 'function') hsAfterReplace();
   if (typeof tpAfterReplace === 'function') tpAfterReplace();

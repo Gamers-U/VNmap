@@ -48,12 +48,20 @@ function rsDropNulls(x) {
   else if (x && typeof x === 'object') for (const k of Object.keys(x)) n += rsDropNulls(x[k]);
   return n;
 }
+/** Сколько записей в списках проекта (блоки, стрелки, персонажи, ресурсы, переменные и файлы глав): до и после чтения видно, сколько убрано. */
+function rsSizes(o) {
+  const r = ['nodes', 'edges', 'characters', 'assets', 'vars'].map(k => (Array.isArray(o[k]) ? o[k].length : 0));
+  r.push(Array.isArray(o.nodes) ? o.nodes.reduce((a, x) => a + (x && typeof x === 'object' && Array.isArray(x.files) ? x.files.length : 0), 0) : 0);
+  return r;
+}
 /** Читает сохранённый текст проекта. {p} — готовый проект (при починке ещё и fixed), иначе {why, msg}. */
 function rsLoad(raw) {
   let obj; try { obj = JSON.parse(raw); } catch (e) { return { why: 'json', msg: String((e && e.message) || e).slice(0, 100) }; }
   if (!obj || !Array.isArray(obj.nodes)) return { why: 'shape', msg: '' };
   let first = '';
-  try { return { p: normalize(obj) }; } catch (e) { first = String((e && e.message) || e).slice(0, 100); }
+  /* с 1.7.81 normalize сам отбрасывает пустые и «не объектные» записи и не падает: сообщаем об этом так же, как о починке (сообщение и копия исходного текста) */
+  const b = rsSizes(obj);
+  try { const p = normalize(obj), a = rsSizes(p), n = b.reduce((x, v, i) => x + Math.max(0, v - a[i]), 0); return n ? { p, fixed: n } : { p }; } catch (e) { first = String((e && e.message) || e).slice(0, 100); }
   try { const o2 = JSON.parse(raw), n = rsDropNulls(o2); if (n) return { p: normalize(o2), fixed: n }; } catch (e) { first = first || String((e && e.message) || e).slice(0, 100); }
   return { why: 'normalize', msg: first };
 }

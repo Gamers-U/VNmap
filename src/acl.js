@@ -164,8 +164,8 @@ function aclMetaNeed(b, a, rt) {
 function aclGate() {
   if (ACL.busy || typeof P === 'undefined' || !P || (typeof GAME !== 'undefined' && GAME)) return false;
   const prev = HIST.stack[HIST.i]; if (!prev) return false;
-  if (!(P.acl && P.acl.on) && prev.indexOf('"acl":{"on":true') < 0) return false;          // права были и остаются выключенными: проверять нечего
-  let Bp; try { Bp = JSON.parse(prev); } catch (e) { return false; }
+  if (!(P.acl && P.acl.on) && prev.h.s.indexOf('"acl":{"on":true') < 0) return false;          // права были и остаются выключенными: проверять нечего (признак лежит в «голове» снимка)
+  let Bp; try { Bp = snapObj(prev); } catch (e) { return false; }
   const rt = aclRightsIn(Bp);
   if (rt.all) return false;
   ACL.busy = true;

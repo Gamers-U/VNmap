@@ -52,6 +52,7 @@ Object.assign(D, {
   'rnt.ends.miss.full': ['Не достигаются при этих настройках: {0}.', 'Not reachable with these settings: {0}.'], 'rnt.ends.miss.part': ['Не встретились в проверенной части: {0}.', 'Not met in the checked part: {0}.'], 'rnt.ends.miss.stat': ['Ни разу не выпали: {0}.', 'Never came up: {0}.'],
   'rnt.h.blocks': ['Блоки, до которых проверка не дошла', 'Blocks the check did not reach'], 'rnt.blocks.full': ['Недостижимы при этих настройках.', 'Not reachable with these settings.'], 'rnt.blocks.part': ['Не встретились в проверенной части.', 'Not met in the checked part.'], 'rnt.blocks.stat': ['Ни разу не встретились в прогонах.', 'Never met in the runs.'], 'rnt.blocks.map': ['Выделить на карте', 'Select on the map'],
   'rnt.h.sites': ['Случайные места', 'Random places'], 'rnt.site.line': ['строка {0}', 'line {0}'], 'rnt.site.out': ['исходов: {0}', 'outcomes: {0}'], 'rnt.site.forks': ['в ситуациях: {0}', 'in situations: {0}'], 'rnt.site.calls': ['бросков: {0}', 'rolls: {0}'], 'rnt.site.exp': ['ждём по {0}%', 'expect {0}% each'],
+  'rnt.scan.lazy': ['На большой карте сценарий не читается при открытии окна, чтобы оно открылось сразу. Список появится после проверки или по кнопке.', 'On a large map the script is not read when the window opens, so that it opens at once. The list appears after a check or on the button.'], 'rnt.scan.load': ['Прочитать сценарий', 'Read the script'],
   'rnt.h.scan': ['Случайные операции в сценарии', 'Random operations in the script'], 'rnt.scan.n': ['Найдено операций: {0}', 'Operations found: {0}'], 'rnt.scan.bad': ['не подставляются: {0}', 'not substituted: {0}'], 'rnt.scan.show': ['Показать список', 'Show the list'], 'rnt.scan.hide': ['Скрыть список', 'Hide the list'],
   'rnt.scan.none': ['В сценарии нет случайных операций. Перебор всё равно пройдёт новеллу по выборам игрока.', 'The script has no random operations. The search still plays the novel through the player choices.'],
   'rnt.scan.unsup': ['не поддерживается', 'unsupported'], 'rnt.scan.seed': ['seed игнорируется', 'seed is ignored'], 'rnt.scan.n.v': ['исходов: {0}', 'outcomes: {0}'],
@@ -71,6 +72,7 @@ Object.assign(D, {
 
 TOOL_ITEMS.push({ id: 'rndtest', group: 'play', ic: 'flask', key: 'rnt.btn', kw: 'random event test check dice roll randint choice shuffle seed probability frequency loop trap dead end endings enumeration simulation exhaustive случайность случайные события бросок кубик проверка перебор статистика зацикливание тупик ловушка концовки сид вероятность частота', run: () => openRandomTest() });
 
+const RNT_LAZY_NODES = 150;                // с этого числа блоков сценарий читается не при открытии окна, а по кнопке или при проверке (на 536 блоках чтение занимает больше полусекунды, окно не отвечало)
 let RNT_LAST = null;                       // последний результат: { ver, res }
 let RNT_ENV = null;                        // разобранный сценарий: { ver, env }
 const RNT_MAN = { forced: {}, paste: '' };            // исходы, которые задал автор: ключ места → строка значений
@@ -106,6 +108,7 @@ function openRandomTest() {
   closePopover();
   const cfg = rntCfg();
   let running = false, cancel = false, shown = RNT_LAST, scanOpen = false, scanEnv = null, moreOpen = false;
+  let lazyScan = P.nodes.length >= RNT_LAZY_NODES && !(RNT_ENV && RNT_ENV.ver === String(DATA_VER) + '|' + (cfg.prof || ''));
   openModal({
     cls: 'bs-m rnt-m', onClose: () => { cancel = true; }, build: m => {
       const top = h('div', { class: 'bs-top rnt-top' }), body = h('div', { class: 'bs-body scroll', id: 'rnt-body' });
@@ -223,7 +226,12 @@ function openRandomTest() {
       };
 
       const paintScan = (res0) => {
-        const env = res0 || scanEnv; if (!env) return null;
+        const env = res0 || scanEnv;
+        if (!env) {
+          if (!lazyScan) return null;
+          return h('div', { id: 'rnt-scan', class: 'rnt-scan' }, h('div', { class: 'bs-h' }, t('rnt.h.scan')), h('div', { class: 'rnt-hint' }, t('rnt.scan.lazy')),
+            h('button', { class: 'btn sm', id: 'rnt-scan-load', type: 'button', onclick: ev => { lazyScan = false; ev.currentTarget.disabled = true; status.textContent = t('ar.prep'); requestAnimationFrame(() => setTimeout(loadScan, 0)); } }, t('rnt.scan.load')));
+        }
         const rows = env.scan, bad = rows.filter(r => !r.supported && !r.ignored);
         const box = h('div', { id: 'rnt-scan', class: 'rnt-scan' });
         box.append(h('div', { class: 'bs-h' }, t('rnt.h.scan')));
@@ -325,7 +333,7 @@ function openRandomTest() {
       };
 
       let manualOut = null;
-      const loadScan = () => { rntEnvNow(cfg, null).then(env => { if (m.closed) return; scanEnv = env; paintBody(); }).catch(() => { }); };
+      const loadScan = () => { rntEnvNow(cfg, null).then(env => { if (m.closed) return; scanEnv = env; if (!running) status.textContent = ''; paintBody(); }).catch(() => { if (!m.closed && !running) status.textContent = ''; }); };
 
       const go = async () => {
         if (running) { cancel = true; return; }
@@ -355,7 +363,7 @@ function openRandomTest() {
         } catch (e) { status.textContent = ''; if (!m.closed) body.replaceChildren(h('div', { class: 'bs-hint warn' }, icon('alert', 15), String((e && e.message) || e))); }
         running = false; if (!m.closed) goBtn.replaceChildren(icon('zap', 15), t(shown && cfg.mode !== 'manual' ? 'rnt.again' : 'rnt.go'));
       };
-      paintTop(); paintBody(); loadScan();
+      paintTop(); paintBody(); if (!lazyScan) loadScan();
       if (shown && cfg.mode !== 'manual') goBtn.replaceChildren(icon('zap', 15), t('rnt.again'));
       return h('div', { class: 'm-wrap bs-wrap' }, modalHead(t('rnt.title'), m), top, body);
     }

@@ -255,14 +255,19 @@ function normalize(p) {
   p.uid = typeof p.uid === 'string' && p.uid.length >= 8 ? p.uid : longId('vn');
   p.name = typeof p.name === 'string' && p.name ? p.name : t('proj.default');
   for (const k of ['nodes', 'edges', 'characters', 'assets', 'vars', 'members', 'cmts', 'ign', 'achs']) if (!Array.isArray(p[k])) p[k] = [];
+  /* запись, которая не объект (null, число, строка из чужой правки или битого слияния), выбрасывается; текстовые поля, в которых оказалось не слово, становятся словом или пустой строкой (1.7.81) */
+  for (const k of ['nodes', 'edges', 'characters', 'assets', 'vars']) p[k] = p[k].filter(x => x && typeof x === 'object' && !Array.isArray(x));
+  const nf = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && isFinite(v);           // isFinite(null) и isFinite(true) дают истину: координата «null» ломала карту
+  const ns = v => typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : '');
+  const nsa = a => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string');
   p.tl = normTl(p.tl);
   p.startId = typeof p.startId === 'string' ? p.startId : '';
   p.filesUrl = typeof p.filesUrl === 'string' && /^https?:\/\/\S+$/i.test(p.filesUrl.trim()) ? p.filesUrl.trim().slice(0, 600) : '';   // ссылка на общую папку файлов
   p.build = Object.assign({}, DEFAULT_BUILD, p.build && typeof p.build === 'object' ? p.build : {});
   p.build.mode = p.build.mode === 'single' ? 'single' : 'split';
   p.sim = p.sim && typeof p.sim === 'object' ? p.sim : {}; p.sim.reached = p.sim.reached || {};
-  p.view = p.view && isFinite(p.view.x) && isFinite(p.view.y) && isFinite(p.view.k) ? p.view : { x: 80, y: 120, k: 1 };
-  p.view.k = clamp(p.view.k, 0.05, 4);
+  p.view = p.view && nf(p.view.x) && nf(p.view.y) && nf(p.view.k) ? p.view : { x: 80, y: 120, k: 1 };
+  p.view.x = +p.view.x; p.view.y = +p.view.y; p.view.k = clamp(+p.view.k, 0.05, 4);
   { const tt = p.teTabs && typeof p.teTabs === 'object' ? p.teTabs : {}; p.teTabs = { ids: (Array.isArray(tt.ids) ? tt.ids : []).filter(x => typeof x === 'string').slice(0, 24), on: typeof tt.on === 'string' ? tt.on : '', docs: (Array.isArray(tt.docs) ? tt.docs : []).filter(x => typeof x === 'string').slice(0, 24), doc: typeof tt.doc === 'string' ? tt.doc : '' }; }   // вкладки редактора текста: не входят в историю отмены
   /* участники проекта: имя, цвет, роли */
   const seenM = new Set();
@@ -278,14 +283,14 @@ function normalize(p) {
   const cleanIds = a => [...new Set((Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && seenM.has(x)))];
   for (const l of p.tl.langs) l.owners = cleanIds(l.owners);
   for (const c of p.characters) {
-    c.id = c.id || uid('c'); c.actor = typeof c.actor === 'string' && seenM.has(c.actor) ? c.actor : ''; c.name = c.name || ''; c.tag = c.tag || ''; c.color = COLOR_NAMES.includes(c.color) ? c.color : 'gray';
-    c.aliases = c.aliases || ''; c.always = !!c.always; c.notes = c.notes || '';
+    c.id = c.id || uid('c'); c.actor = typeof c.actor === 'string' && seenM.has(c.actor) ? c.actor : ''; c.name = ns(c.name); c.tag = ns(c.tag); c.color = COLOR_NAMES.includes(c.color) ? c.color : 'gray';
+    c.aliases = ns(c.aliases); c.always = !!c.always; c.notes = ns(c.notes);
     c.font = typeof c.font === 'string' ? c.font : ''; c.gameName = typeof c.gameName === 'string' ? c.gameName : ''; c.gameColor = HEX6.test(c.gameColor || '') ? c.gameColor.toLowerCase() : ''; c.textColor = HEX6.test(c.textColor || '') ? c.textColor.toLowerCase() : '';
     c.extra = typeof c.extra === 'string' ? c.extra.replace(/\s+/g, ' ').trim().slice(0, 1500) : '';            // доп. параметры Character (kind=nvl, image=…), попадают в сборку как есть (1.7.69)
   }
   for (const a of p.assets) {
-    a.id = a.id || uid('a'); a.kind = STORED_KINDS.includes(a.kind) ? a.kind : 'bg'; a.name = a.name || ''; a.path = a.path || '';
-    a.notes = a.notes || ''; a.expr = Array.isArray(a.expr) ? a.expr : []; a.owners = cleanIds(a.owners);
+    a.id = a.id || uid('a'); a.kind = STORED_KINDS.includes(a.kind) ? a.kind : 'bg'; a.name = ns(a.name); a.path = ns(a.path);
+    a.notes = ns(a.notes); a.expr = nsa(a.expr); a.owners = cleanIds(a.owners);
     { const pr = typeof prodClean === 'function' ? prodClean(a.prod) : null; if (pr) a.prod = pr; else delete a.prod; }      // статус работы над ресурсом (assetprod.js)
     { const vv = typeof vfClean === 'function' ? vfClean(a.vv) : null; if (vv) a.vv = vv; else delete a.vv; }                   // какой текст был озвучен (voicefresh.js)
     if (a.kind === 'bg' && a.cg) a.cg = true; else delete a.cg;                 // CG: показывать в галерее
@@ -299,23 +304,23 @@ function normalize(p) {
     a.files = fl;
   }
   for (const v of p.vars) {
-    v.id = v.id || uid('v'); v.name = String(v.name || ''); v.value = String(v.value == null ? '0' : v.value); v.notes = v.notes || '';
+    v.id = v.id || uid('v'); v.name = String(v.name || ''); v.value = String(v.value == null ? '0' : v.value); v.notes = ns(v.notes);
     v.type = VAR_TYPES.includes(v.type) ? v.type : /^(True|False)$/.test(v.value.trim()) ? 'flag' : /^-?\d+(\.\d+)?$/.test(v.value.trim()) ? 'number' : 'raw';
     v.values = Array.isArray(v.values) ? [...new Set(v.values.map(x => String(x).trim()).filter(Boolean))].slice(0, 30) : [];
     if (v.persist !== true) delete v.persist;   // «помнить между играми»: хранится в persistent, переживает новую игру
   }
   for (const n of p.nodes) {
-    n.id = n.id || uid('n'); n.type = NODE_TYPES.includes(n.type) ? n.type : 'chapter';
-    n.x = isFinite(n.x) ? n.x : 0; n.y = isFinite(n.y) ? n.y : 0; n.title = n.title || ''; n.desc = n.desc || '';
+    n.id = typeof n.id === 'string' && n.id ? n.id : uid('n'); n.type = NODE_TYPES.includes(n.type) ? n.type : 'chapter';
+    n.x = nf(n.x) ? +n.x : 0; n.y = nf(n.y) ? +n.y : 0; n.title = ns(n.title); n.desc = ns(n.desc);
     n.color = COLOR_NAMES.includes(n.color) ? n.color : TYPE_COLOR[n.type];
-    n.defaultCast = Array.isArray(n.defaultCast) ? n.defaultCast : []; n.prompt = n.prompt || ''; n.done = n.type === 'note' && !!n.done;
-    n.files = Array.isArray(n.files) ? n.files : []; n.owners = cleanIds(n.owners); if (!taskDueOk(n.due)) delete n.due; if (n.pri !== 1 && n.pri !== 2) delete n.pri;
+    n.defaultCast = nsa(n.defaultCast); n.prompt = ns(n.prompt); n.done = n.type === 'note' && !!n.done;
+    n.files = (Array.isArray(n.files) ? n.files : []).filter(f => f && typeof f === 'object' && !Array.isArray(f)); n.owners = cleanIds(n.owners); if (!taskDueOk(n.due)) delete n.due; if (n.pri !== 1 && n.pri !== 2) delete n.pri;
     if (typeof n.by === 'string' && seenM.has(n.by)) { /* автор блока */ } else delete n.by;
     if (n.unlock && typeof n.unlock === 'object') { n.unlock.need = Math.max(1, +n.unlock.need || 1); n.unlock.from = Array.isArray(n.unlock.from) ? n.unlock.from : []; } else n.unlock = null;
     for (const f of n.files) {
-      f.id = f.id || uid('f'); f.title = f.title || ''; f.filename = f.filename || ''; f.label = f.label || '';
-      f.status = STATUSES.includes(f.status) ? f.status : 'idea'; f.summary = f.summary || ''; f.cast = Array.isArray(f.cast) ? f.cast : [];
-      f.location = f.location || ''; f.notes = f.notes || ''; f.visual = f.visual || ''; f.assets = Array.isArray(f.assets) ? f.assets : []; f.script = f.script || ''; f.text = typeof f.text === 'string' ? f.text : ''; f.textLive = !!f.textLive; f.textOut = typeof f.textOut === 'string' ? f.textOut : ''; f.src = f.src && typeof f.src === 'object' && typeof f.src.h === 'string' ? { name: String(f.src.name || '').slice(0, 200), at: Number(f.src.at) || 0, h: f.src.h, key: String(f.src.key || '').slice(0, 200) } : null; f.owners = cleanIds(f.owners);
+      f.id = f.id || uid('f'); f.title = ns(f.title); f.filename = ns(f.filename); f.label = ns(f.label);
+      f.status = STATUSES.includes(f.status) ? f.status : 'idea'; f.summary = ns(f.summary); f.cast = nsa(f.cast);
+      f.location = ns(f.location); f.notes = ns(f.notes); f.visual = ns(f.visual); f.assets = nsa(f.assets); f.script = ns(f.script); f.text = typeof f.text === 'string' ? f.text : ''; f.textLive = !!f.textLive; f.textOut = typeof f.textOut === 'string' ? f.textOut : ''; f.src = f.src && typeof f.src === 'object' && typeof f.src.h === 'string' ? { name: String(f.src.name || '').slice(0, 200), at: Number(f.src.at) || 0, h: f.src.h, key: String(f.src.key || '').slice(0, 200) } : null; f.owners = cleanIds(f.owners);
       if (!(typeof f.by === 'string' && seenM.has(f.by))) delete f.by;
       if (typeof f.ed === 'string' && seenM.has(f.ed) && +f.edt > 0) f.edt = +f.edt; else { delete f.ed; delete f.edt; }
     }
@@ -351,7 +356,7 @@ function normalize(p) {
   p.edges = p.edges.filter(e => ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
   for (const e of p.edges) {
     e.id = e.id || uid('e'); e.fromSide = SIDES.includes(e.fromSide) ? e.fromSide : 'auto'; e.toSide = SIDES.includes(e.toSide) ? e.toSide : 'auto';
-    e.title = e.title || ''; e.desc = e.desc || ''; e.color = COLOR_NAMES.includes(e.color) ? e.color : null; e.dashed = !!e.dashed; e.main = !!e.main; e.cond = e.cond || ''; e.code = e.code || '';
+    e.title = ns(e.title); e.desc = ns(e.desc); e.color = COLOR_NAMES.includes(e.color) ? e.color : null; e.dashed = !!e.dashed; e.main = !!e.main; e.cond = ns(e.cond); e.code = ns(e.code);
     e.sets = (Array.isArray(e.sets) ? e.sets : []).filter(x => x && typeof x.v === 'string').slice(0, 12).map(x => ({ v: x.v, op: ['set', 'add', 'sub'].includes(x.op) ? x.op : 'set', val: String(x.val == null ? '' : x.val) }));
     e.pts = (Array.isArray(e.pts) ? e.pts : []).filter(q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])).slice(0, 16).map(q => [Math.round(q[0]), Math.round(q[1])]);
     e.lo = Array.isArray(e.lo) && e.lo.length === 2 && isFinite(e.lo[0]) && isFinite(e.lo[1]) && (Math.round(e.lo[0]) || Math.round(e.lo[1])) ? [Math.round(e.lo[0]), Math.round(e.lo[1])] : null;   // сдвиг плашки с названием
@@ -466,22 +471,66 @@ function defaultFx() {
 }
 
 /* ---- история (undo/redo) и сохранение ---- */
+/* Шаг истории (1.7.81) — не одна длинная строка, а набор кусков: «голова» проекта (всё, кроме блоков и своего кода), каждый блок и каждый файл своего кода отдельно.
+   Кусок, который не изменился с прошлого шага, не пишется заново, а берётся тот же (память общая): правка одного блока в проекте на 10 МБ стоит несколько килобайт, а не ещё 10 МБ.
+   Раньше шагов в большом проекте оставалось 5–30 из-за предела памяти, теперь предел считается по уникальным кускам. */
 const HIST = { stack: [], i: -1, timer: null, st: null, bytes: 0 };
+const HIST_LIMIT = 60e6;                  // уникальных знаков во всех шагах вместе
 function snapJSON() {
   const v = P.view, tt = P.teTabs; P.view = undefined; P.teTabs = undefined;
   try { return JSON.stringify(P); } finally { P.view = v; P.teTabs = tt; }
+}
+/** Снимок проекта кусками; prev — прошлый снимок, из которого берутся одинаковые куски. */
+function snapParts(prev) {
+  const v = P.view, tt = P.teTabs, nodes = Array.isArray(P.nodes) ? P.nodes : null, code = Array.isArray(P.code) ? P.code : null;
+  P.view = undefined; P.teTabs = undefined; if (nodes) P.nodes = undefined; if (code) P.code = undefined;
+  try {
+    const part = (list, old) => {
+      const m = new Map(); if (old) for (const c of old) m.set(c.k, c);
+      return list.map((x, i) => {
+        const k = x && x.id != null ? String(x.id) : '#' + i, s = JSON.stringify(x) || 'null', o = m.get(k);
+        return o && o.s === s ? o : { k, s, n: s.length };
+      });
+    };
+    const hs = JSON.stringify(P);
+    return { h: prev && prev.h.s === hs ? prev.h : { s: hs, n: hs.length }, nodes: nodes ? part(nodes, prev && prev.nodes) : null, code: code ? part(code, prev && prev.code) : null };
+  } finally { P.view = v; P.teTabs = tt; if (nodes) P.nodes = nodes; if (code) P.code = code; }
+}
+/** Проект из снимка (обычный объект, ещё без normalize). */
+function snapObj(sn) {
+  const o = JSON.parse(sn.h.s);
+  if (sn.nodes) o.nodes = sn.nodes.map(c => JSON.parse(c.s));
+  if (sn.code) o.code = sn.code.map(c => JSON.parse(c.s));
+  return o;
+}
+function snapSame(a, b) {
+  if (!a || !b || a.h !== b.h) return false;
+  for (const key of ['nodes', 'code']) {
+    const x = a[key], y = b[key];
+    if (!x || !y) { if (x !== y) return false; continue; }
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  }
+  return true;
+}
+/** Сколько знаков занимают все шаги вместе: общий кусок считается один раз. */
+function histBytes() {
+  const seen = new Set(); let total = 0;
+  const add = c => { if (!seen.has(c)) { seen.add(c); total += c.n; } };
+  for (const sn of HIST.stack) { add(sn.h); if (sn.nodes) for (const c of sn.nodes) add(c); if (sn.code) for (const c of sn.code) add(c); }
+  return total;
 }
 let AUTH_SIG = null;                      // подписи глав для учёта «кто последним правил» (см. members.js)
 function histPush() {
   clearTimeout(HIST.timer); HIST.timer = null;
   if (typeof authStamp === 'function') authStamp();
-  let j = snapJSON();
-  if (HIST.stack[HIST.i] !== j && typeof aclGate === 'function' && aclGate()) j = snapJSON();       // права доступа: запрещённое откатывается до записи шага
-  if (HIST.stack[HIST.i] !== j) {
+  const cur = HIST.stack[HIST.i];
+  let sn = snapParts(cur);
+  if (!snapSame(cur, sn) && typeof aclGate === 'function' && aclGate()) sn = snapParts(cur);       // права доступа: запрещённое откатывается до записи шага
+  if (!snapSame(cur, sn)) {
     HIST.stack.splice(HIST.i + 1);
-    HIST.stack.push(j); HIST.i = HIST.stack.length - 1;
-    let total = HIST.stack.reduce((a, x) => a + x.length, 0);
-    while (HIST.stack.length > 2 && (HIST.stack.length > 100 || total > 60e6)) { total -= HIST.stack[0].length; HIST.stack.shift(); HIST.i--; }
+    HIST.stack.push(sn); HIST.i = HIST.stack.length - 1;
+    while (HIST.stack.length > 2 && (HIST.stack.length > 100 || histBytes() > HIST_LIMIT)) { HIST.stack.shift(); HIST.i--; }
   }
   updateUndoButtons();
   if (typeof tkChipRefresh === 'function') tkChipRefresh();
@@ -497,10 +546,10 @@ function commit(now) {
   if (typeof collabTouch === 'function') collabTouch();
   if (typeof satTouch === 'function') satTouch();
 }
-function resetHistory() { AUTH_SIG = null; HIST.stack = [snapJSON()]; HIST.i = 0; clearTimeout(HIST.timer); HIST.timer = null; updateUndoButtons(); }
-function restoreSnap(j) {
+function resetHistory() { AUTH_SIG = null; HIST.stack = [snapParts(null)]; HIST.i = 0; clearTimeout(HIST.timer); HIST.timer = null; updateUndoButtons(); }
+function restoreSnap(sn) {
   const v = P.view, tt = P.teTabs;
-  P = normalize(JSON.parse(j)); P.view = v; if (tt) P.teTabs = tt;
+  P = normalize(snapObj(sn)); P.view = v; if (tt) P.teTabs = tt;
   reindex();
   for (const id of [...UI.sel]) if (!nodeById(id)) UI.sel.delete(id);
   if (UI.edge && !edgeById(UI.edge)) UI.edge = null;

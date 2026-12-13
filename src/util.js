@@ -498,7 +498,7 @@ function openModal({ cls = '', build, onClose, dismiss = true }) {
   back.addEventListener('pointerdown', e => { down = e.target === back; });
   back.addEventListener('pointerup', e => { if (down && e.target === back && dismiss && performance.now() - m.opened > 450) m.close(); down = false; });
   card.append(build(m));
-  const ttl = card.querySelector('.m-title');
+  const ttl = card.querySelector('.m-title') || card.querySelector('h1, h2, h3');             // у вопросов («Удалить?») и коротких окон заголовок — обычный h3, а не .m-title (1.7.81)
   if (ttl && (ttl.textContent || '').trim()) card.setAttribute('aria-label', ttl.textContent.trim().slice(0, 80));
   layer().append(back);
   MODALS.push(m);
